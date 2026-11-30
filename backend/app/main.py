@@ -24,6 +24,7 @@ from app.routers import (
     trips,
     vetoes,
     llm,
+    review,
 )
 from app.seed import seed_if_empty
 
@@ -69,5 +70,6 @@ for module in (
     study,
     bootstrap,
     llm,
+    review,
 ):
     app.include_router(module.router)

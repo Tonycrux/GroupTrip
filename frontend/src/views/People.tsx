@@ -2,14 +2,69 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useApp } from "../state/AppState";
 import { useDialog } from "../components/DialogProvider";
-import type { ConditionStatus, ConditionType } from "../types";
+import type { ConditionStatus, ConditionType, Member, Profile } from "../types";
 import { Avatar, Chip, Empty } from "../components/ui";
 import MultiSelect from "../components/MultiSelect";
 
 const TYPES: ConditionType[] = ["budget", "climate", "activity", "travel_time", "other"];
 
+function PrefMap({ members, profiles }: { members: Member[]; profiles: Profile[] }) {
+  const topics = Array.from(new Set(profiles.flatMap((p) => [...p.likes, ...p.dislikes]))).sort();
+  if (topics.length === 0) return null;
+  return (
+    <div className="card" style={{ marginBottom: 14 }}>
+      <div className="card-pad">
+        <h3 className="sec">Preference map</h3>
+        <table className="pmap">
+          <thead>
+            <tr>
+              <th>Topic</th>
+              {members.map((m) => (
+                <th key={m.id}>{m.name}</th>
+              ))}
+              <th>Group</th>
+            </tr>
+          </thead>
+          <tbody>
+            {topics.map((t) => {
+              const stance = members.map((m) => {
+                const p = profiles.find((x) => x.member_id === m.id);
+                return p?.likes.includes(t) ? "like" : p?.dislikes.includes(t) ? "dislike" : "none";
+              });
+              const likes = stance.filter((s) => s === "like").length;
+              const dislikes = stance.filter((s) => s === "dislike").length;
+              const cls = likes && dislikes ? "pm-clash" : likes > 1 ? "pm-share" : "";
+              return (
+                <tr key={t} className={cls}>
+                  <td>
+                    <b>{t}</b>
+                  </td>
+                  {stance.map((s, i) => (
+                    <td key={i} className={s === "like" ? "pm-like" : s === "dislike" ? "pm-dis" : "pm-none"}>
+                      {s === "like" ? "♥" : s === "dislike" ? "✕" : "·"}
+                    </td>
+                  ))}
+                  <td>
+                    {likes && dislikes ? (
+                      <Chip tone="bad">Conflict</Chip>
+                    ) : likes > 1 ? (
+                      <Chip tone="good">Shared</Chip>
+                    ) : (
+                      <Chip>Mixed</Chip>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export default function People() {
-  const { bundle, recs, actorId, saveProfile, addCondition, setConditionStatus, addMember } = useApp();
+  const { bundle, recs, actorId, conflict, saveProfile, addCondition, setConditionStatus, addMember } = useApp();
   const { promptText } = useDialog();
 
   const actorProfile = bundle?.profiles.find((p) => p.member_id === actorId) ?? null;
@@ -113,6 +168,8 @@ export default function People() {
         </button>
       </div>
 
+      {conflict && <PrefMap members={bundle.members} profiles={bundle.profiles} />}
+
       <div className="grid">
         {bundle.members.map((m) => {
           const profile = bundle.profiles.find((p) => p.member_id === m.id);
@@ -158,6 +215,24 @@ export default function People() {
                   <span className="hint">Nothing set</span>
                 )}
               </div>
+
+              {((profile?.likes?.length ?? 0) > 0 || (profile?.dislikes?.length ?? 0) > 0) && (
+                <>
+                  <h3 className="sec">Tastes</h3>
+                  <div className="chipset">
+                    {(profile?.likes ?? []).map((l) => (
+                      <Chip key={`l-${l}`} tone="good">
+                        ♥ {l}
+                      </Chip>
+                    ))}
+                    {(profile?.dislikes ?? []).map((d) => (
+                      <Chip key={`d-${d}`} tone="bad">
+                        ✕ {d}
+                      </Chip>
+                    ))}
+                  </div>
+                </>
+              )}
 
               <h3 className="sec">Limits</h3>
               <div className="chipset">

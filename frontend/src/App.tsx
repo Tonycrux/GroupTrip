@@ -125,7 +125,7 @@ function TripShell() {
 
           <nav className="tabs" aria-label="Sections">
             {TABS.map((tab) => (
-              <NavLink key={tab.to} to={tab.to}>
+              <NavLink key={tab.to} to={`/trips/${tripId}/${tab.to.replace(/^\.?\/?/, "")}`}>
                 {tab.label}
               </NavLink>
             ))}

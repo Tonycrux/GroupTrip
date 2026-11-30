@@ -22,6 +22,8 @@ export default function Record() {
   if (!bundle) return null;
 
   const name = (id: number | null) => bundle.members.find((m) => m.id === id)?.name ?? "Someone";
+  const count = (t: string) => bundle.revisions.filter((r) => r.change_type === t).length;
+  const settled = bundle.conflicts.filter((c) => c.status === "resolved").length;
 
   return (
     <>
@@ -30,19 +32,21 @@ export default function Record() {
           <h1 className="h1">Record</h1>
           <div className="sub">What the group did, and how each conflict was settled.</div>
         </div>
-        <button
-          type="button"
-          className="btn"
-          style={{ marginLeft: "auto" }}
-          onClick={() => void detectConflicts()}
-        >
+        <button type="button" className="btn" style={{ marginLeft: "auto" }} onClick={() => void detectConflicts()}>
           Detect conflicts
         </button>
       </div>
 
+      <div className="stat-row">
+        <div className="stat s-plan"><b>{count("activity_changed")}</b><span>settled by changing the plan</span></div>
+        <div className="stat s-limit"><b>{count("condition_changed")}</b><span>settled by someone revising a limit</span></div>
+        <div className="stat s-open"><b>{count("unresolved")}</b><span>left unresolved</span></div>
+        <div className="stat"><b>{settled}<small style={{ fontSize: 18, color: "var(--ink-3)" }}> / {bundle.conflicts.length}</small></b><span>recorded conflicts resolved</span></div>
+      </div>
+
       <div className="card">
         <div className="card-pad">
-          <h3 className="sec">Open conflicts</h3>
+          <h3 className="sec">Conflicts</h3>
           {bundle.conflicts.length === 0 ? (
             <p className="hint">Nothing recorded yet. Run Detect conflicts to snapshot them.</p>
           ) : (
@@ -69,7 +73,7 @@ export default function Record() {
 
       <div className="card" style={{ marginTop: 14 }}>
         <div className="card-pad">
-          <h3 className="sec">Revisions</h3>
+          <h3 className="sec">Timeline</h3>
           {bundle.revisions.length === 0 ? (
             <Empty title="Nothing recorded yet" note="Votes, vetoes and resolutions land here." />
           ) : (
@@ -116,10 +120,7 @@ export default function Record() {
           </p>
           <div className="chipset">
             {bundle.members.map((m) => (
-              <Chip
-                key={m.id}
-                tone={bundle.approvals.approved_member_ids.includes(m.id) ? "good" : "ghost"}
-              >
+              <Chip key={m.id} tone={bundle.approvals.approved_member_ids.includes(m.id) ? "good" : "ghost"}>
                 {m.name}
               </Chip>
             ))}

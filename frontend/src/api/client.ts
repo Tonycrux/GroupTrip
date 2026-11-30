@@ -144,6 +144,12 @@ export const api = {
   llmAcceptConditions: (tripId: number, memberId: number, conditions: ParsedCondition[]) =>
     request<unknown>(`/llm/trips/${tripId}/members/${memberId}/conditions/accept`, post(conditions)),
 
+  reviewStatus: (tripId: number) => request<ReviewState>(`/trips/${tripId}/review`),
+  reviewStart: (tripId: number) => request<ReviewState>(`/trips/${tripId}/review/start`, { method: "POST" }),
+  reviewClose: (tripId: number) => request<ReviewState>(`/trips/${tripId}/review/close`, { method: "POST" }),
+  reviewReset: (tripId: number) => request<ReviewState>(`/trips/${tripId}/review`, { method: "DELETE" }),
+  llmReviewSummary: (tripId: number) => request<ReviewSummary>(`/llm/trips/${tripId}/review/summary`),
+
   /* vetoes */
   createVeto: (tripId: number, body: { member_id: number; destination_id: number; reason?: string }) =>
     request<Veto>(`/trips/${tripId}/vetoes`, post(body)),
@@ -210,4 +216,24 @@ export const api = {
     question_key: string;
     value: string;
   }) => request<unknown>("/surveys", post(body)),
+};
+
+export type ReviewState = {
+  started: boolean;
+  closed: boolean;
+  revealed: boolean;
+  destination_ids: number[];
+  progress: { member_id: number; name: string; rated: number; total: number }[];
+};
+
+export type ReviewSummary = {
+  source: "llm" | "template";
+  errors: string[];
+  headline: string;
+  themes: { theme: string; members: string[] }[];
+  tallies: { destination: string; likes: number; dislikes: number; conditional: number; skips: number }[];
+  comments: {
+    member_id: number; member: string; destination: string; comment: string;
+    vote: string; reason: string; limit: ParsedCondition | null;
+  }[];
 };

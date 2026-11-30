@@ -1,20 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 
+import { api } from "../api/client";
+import type { ParsedCondition } from "../api/client";
 import { useApp } from "../state/AppState";
 import { useDialog } from "./DialogProvider";
+import LlmExplanation from "./LlmExplanation";
 import type { Condition, RatingValue, Recommendation } from "../types";
 import { Avatar, AvatarStack, Chip, Ring, bandColor } from "./ui";
 
-import { api } from "../api/client";
-import type { ParsedCondition } from "../api/client";
-import LlmExplanation from "./LlmExplanation";
-
 const RATINGS: { value: RatingValue; label: string }[] = [
-  { value: "interested", label: "Interested" },
+  { value: "interested", label: "Like" },
   { value: "interested_if", label: "If…" },
-  { value: "not_interested", label: "No" },
+  { value: "not_interested", label: "Dislike" },
   { value: "skipped", label: "Skip" },
 ];
+
+const isVoteNote = (s: string) => /^(rated|interested)/.test(s);
 
 export default function DestinationDrawer({
   recommendation,
@@ -38,16 +39,14 @@ export default function DestinationDrawer({
     previewCondition,
     logRevision,
     chooseDestination,
-    refresh,
+    reload,
   } = useApp();
   const { promptText } = useDialog();
 
   const [preview, setPreview] = useState<{ condition: Condition; summary: string } | null>(null);
-
   const [proposal, setProposal] = useState<{ source: string; conditions: ParsedCondition[] } | null>(null);
   const [parsing, setParsing] = useState(false);
   const [proposalError, setProposalError] = useState<string | null>(null);
-
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -69,16 +68,28 @@ export default function DestinationDrawer({
 
   const dest = recommendation.destination;
   const members = bundle.members;
-  const actorVeto = bundle.vetoes.find(
-    (v) => v.member_id === actorId && v.destination_id === dest.id,
-  );
+  const actorVeto = bundle.vetoes.find((v) => v.member_id === actorId && v.destination_id === dest.id);
   const vetoed = Boolean(actorVeto) || recommendation.vetoed_by.length > 0;
-  const myRating = bundle.ratings.find(
-    (r) => r.member_id === actorId && r.destination_id === dest.id,
-  );
+  const myRating = bundle.ratings.find((r) => r.member_id === actorId && r.destination_id === dest.id);
   const myConditions = bundle.conditions.filter((c) => c.member_id === actorId);
   const approvedCount = bundle.approvals.approved_member_ids.length;
   const alreadyChosen = bundle.trip.selected_destination_id === dest.id;
+
+  // One-line verdict, computed from numbers the engine already produced.
+  const scores = recommendation.member_scores;
+  const lowest = [...scores].sort((a, b) => a.score - b.score)[0];
+  const lowName = members.find((m) => m.id === lowest?.member_id)?.name ?? "Someone";
+  const verdict = (() => {
+    if (recommendation.vetoed_by.length > 0)
+      return { tone: "bad", title: "Vetoed", note: "A member ruled this destination out." };
+    if (scores.some((s) => s.hard_violations.length > 0))
+      return { tone: "bad", title: "Breaks a fixed limit", note: "Someone's must-have is not met." };
+    if (lowest && lowest.score >= 75 && recommendation.conflicts.length === 0)
+      return { tone: "good", title: "Works for everyone", note: "Nobody is left out." };
+    if (lowest && lowest.score >= 60)
+      return { tone: "mid", title: "Good match, with trade-offs", note: `${lowName} gives up the most.` };
+    return { tone: "bad", title: "Contested", note: `${lowName} is poorly served here.` };
+  })();
 
   const relax = async (condition: Condition) => {
     const p = await previewCondition(condition.id);
@@ -131,7 +142,7 @@ export default function DestinationDrawer({
     setPreview(null);
   };
 
-    const toggleStatus = (i: number) =>
+  const toggleStatus = (i: number) =>
     setProposal((p) =>
       p
         ? {
@@ -150,7 +161,7 @@ export default function DestinationDrawer({
     try {
       await api.llmAcceptConditions(bundle.trip.id, actorId, proposal.conditions);
       setProposal(null);
-      await refresh();
+      await reload();
     } catch (e) {
       setProposalError(e instanceof Error ? e.message : "Could not save those limits");
     } finally {
@@ -162,45 +173,57 @@ export default function DestinationDrawer({
     <>
       <div className="veil on" onClick={onClose} aria-hidden="true" />
       <aside className="drawer on" role="dialog" aria-modal="true" aria-label={`${dest.name} detail`}>
-        <div className="dhead">
-          {dest.image_url ? <img className="thumb" src={dest.image_url} alt="" /> : <span className="thumb" />}
-          <div className="dhead-text">
-            <div className="nm">{dest.name}</div>
-            <div className="meta">
-              <span>{dest.country}</span>
-              <span>·</span>
-              <span className="n">${Math.round(dest.est_cost)}</span>
-              <span>·</span>
-              <span className="n">{dest.travel_time_hours}h</span>
-            </div>
-          </div>
-          <button ref={closeRef} className="btn sm" type="button" onClick={onClose} aria-label="Close">
+        <div
+          className="dr-hero"
+          style={dest.image_url ? { backgroundImage: `url("${dest.image_url}")` } : undefined}
+        >
+          <button ref={closeRef} className="btn sm dr-close" type="button" onClick={onClose} aria-label="Close">
             ✕
           </button>
+          <div className="dr-hero-text">
+            <div className="dr-name">{dest.name}</div>
+            <div className="dr-sub">
+              <span>{dest.country}</span>
+              <span>·</span>
+              <span>about ${Math.round(dest.est_cost)}</span>
+              <span>·</span>
+              <span>{dest.travel_time_hours}h flight</span>
+              <span>·</span>
+              <span>{dest.climate}</span>
+            </div>
+          </div>
         </div>
 
         <div className="dbody">
           {conflict && (
             <>
+              <div className={`dr-verdict dr-${verdict.tone}`}>
+                <b className="score n" style={{ color: vetoed ? "var(--ink-3)" : bandColor(recommendation.group_score) }}>
+                  {Math.round(recommendation.group_score)}
+                </b>
+                <div>
+                  <div className="dr-vt">{verdict.title}</div>
+                  <div className="dr-vn">{verdict.note}</div>
+                </div>
+              </div>
+
               <h3 className="sec">Fit per person</h3>
               {members.map((m) => {
-                const ms = recommendation.member_scores.find((s) => s.member_id === m.id);
+                const ms = scores.find((s) => s.member_id === m.id);
                 if (!ms) return null;
                 const violation = ms.hard_violations[0];
-                const reason = violation ?? ms.reasons[0] ?? "well served";
+                const why = violation
+                  ? `Breaks: ${violation}`
+                  : (ms.reasons.find((x) => !isVoteNote(x)) ?? ms.reasons[0] ?? "Well served");
                 return (
-                  <div className="fitrow" key={m.id} title={reason}>
+                  <div className="fitrow" key={m.id}>
                     <Avatar member={m} size="sm" />
                     <div>
                       <div className="fitrow-name">{m.name}</div>
                       <div className="t">
-                        <i
-                          style={{
-                            width: `${Math.max(2, Math.min(100, ms.score))}%`,
-                            background: bandColor(ms.score),
-                          }}
-                        />
+                        <i style={{ width: `${Math.max(2, Math.min(100, ms.score))}%`, background: bandColor(ms.score) }} />
                       </div>
+                      <div className="dr-why">{why}</div>
                     </div>
                     <span className="fitrow-v n" style={{ color: bandColor(ms.score) }}>
                       {violation ? "!" : ""}
@@ -210,14 +233,16 @@ export default function DestinationDrawer({
                 );
               })}
 
-              <h3 className="sec">In the way</h3>
+              <h3 className="sec">Trade-offs</h3>
               {recommendation.conflicts.length === 0 ? (
                 <p className="note">Nothing in the way.</p>
               ) : (
                 recommendation.conflicts.map((c, i) => (
                   <div className="note note-bad" key={i}>
                     <div className="note-head">
-                      <AvatarStack members={c.member_ids.map((id) => members.find((m) => m.id === id)!).filter(Boolean)} />
+                      <AvatarStack
+                        members={c.member_ids.map((id) => members.find((m) => m.id === id)!).filter(Boolean)}
+                      />
                       <Chip tone="bad">{c.kind.replace(/_/g, " ")}</Chip>
                     </div>
                     <span>{c.summary}</span>
@@ -230,7 +255,7 @@ export default function DestinationDrawer({
                 tripId={bundle.trip.id}
                 destinationId={dest.id}
                 fallback={recommendation.explanation}
-                refreshKey={recommendation.member_scores.map((s) => s.score).join(",")}
+                refreshKey={scores.map((s) => s.score).join(",")}
               />
             </>
           )}
@@ -241,7 +266,7 @@ export default function DestinationDrawer({
               <button
                 key={r.value}
                 type="button"
-                className={`btn sm${myRating?.value === r.value ? " go" : ""}`}
+                className={`btn sm${myRating?.value === r.value ? (r.value === "not_interested" ? " stop" : " go") : ""}`}
                 aria-pressed={myRating?.value === r.value}
                 onClick={() => vote(r.value)}
               >
@@ -249,9 +274,7 @@ export default function DestinationDrawer({
               </button>
             ))}
           </div>
-          {myRating?.condition_id && (
-            <p className="hint">Your condition was recorded from that choice.</p>
-          )}
+          {myRating?.condition_id && <p className="hint">Your condition was recorded from that choice.</p>}
 
           <h3 className="sec">My limits</h3>
           {myConditions.length === 0 ? (
@@ -306,11 +329,7 @@ export default function DestinationDrawer({
             <div className="note note-warn">
               <div>{preview.summary}</div>
               <div className="chipset" style={{ marginTop: 8 }}>
-                <button
-                  type="button"
-                  className="btn sm go"
-                  onClick={() => confirmRelax(preview.condition)}
-                >
+                <button type="button" className="btn sm go" onClick={() => confirmRelax(preview.condition)}>
                   Confirm change
                 </button>
                 <button type="button" className="btn sm" onClick={() => setPreview(null)}>
@@ -324,7 +343,7 @@ export default function DestinationDrawer({
           <div className="appr-top">
             <Ring done={approvedCount} total={members.length} />
             <span className="hint">
-              {approvedCount === members.length ? "Everyone in." : "A score isn't approval."}
+              {approvedCount === members.length ? "Everyone in." : "A score isn't approval. Each person decides."}
             </span>
           </div>
           {members.map((m) => {

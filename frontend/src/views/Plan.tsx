@@ -286,12 +286,11 @@ export default function Plan() {
                 <div key={day} className="dayblock">
                   <div className="dayhead">
                     <span>Day {day + 1}</span>
-                    {planInfo?.per_day_budget != null && (
-                      <span className="dayhead-spend">
-                        ${Math.round(planInfo.day_spend[day] ?? 0)} of $
-                        {Math.round(planInfo.per_day_budget)}
-                      </span>
-                    )}
+                    <span className="dayhead-spend">
+                      {dayItems.length} activities · $
+                      {Math.round(dayItems.reduce((n, i) => n + (byId.get(i.activity_id)?.est_cost ?? 0), 0))}
+                      {planInfo?.per_day_budget != null && ` of $${Math.round(planInfo.per_day_budget)}`}
+                    </span>
                   </div>
                   {dayItems.length === 0 ? (
                     <p className="hint">Nothing scheduled.</p>
