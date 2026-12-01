@@ -41,7 +41,6 @@ def validate(raw: str, inp: dict, other_destinations: list[str]):
         errs.append("member list does not match")
     text = out.headline + " " + " ".join(p.line for p in out.per_member)
     errs += [f"number not in input: {n:g}" for n in sorted(_nums(text) - _nums(json.dumps(inp)))]
-    # Whole-word match: a plain substring test flags "climate" as "Lima".
     errs += [f"mentions another destination: {d}" for d in other_destinations
              if re.search(rf"\b{re.escape(d)}\b", text, re.IGNORECASE)]
     return (None if errs else out), errs

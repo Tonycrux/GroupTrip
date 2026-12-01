@@ -3,8 +3,6 @@ from openai import AsyncOpenAI
 
 _client = None
 
-# OpenRouter by default; LLM_BASE_URL / LLM_API_KEY / LLM_MODEL override for
-# any other OpenAI-compatible provider (e.g. Groq).
 DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "openai/gpt-oss-20b"
 
@@ -12,7 +10,7 @@ DEFAULT_MODEL = "openai/gpt-oss-20b"
 def _api_key() -> str:
     key = os.getenv("LLM_API_KEY") or os.getenv("OPEN_ROUTER_KEY")
     if not key:
-        raise RuntimeError("no LLM key set")   # caller falls back to template text
+        raise RuntimeError("no LLM key set")
     return key
 
 

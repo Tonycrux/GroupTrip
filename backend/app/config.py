@@ -8,7 +8,7 @@ load_dotenv()
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 load_dotenv(BASE_DIR / ".env")
-load_dotenv(BASE_DIR.parent / ".env")  # repo-root .env (holds OPEN_ROUTER_KEY)
+load_dotenv(BASE_DIR.parent / ".env")
 
 
 @dataclass
