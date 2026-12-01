@@ -109,7 +109,6 @@ export function AppProvider({
   strategyRef.current = strategy;
 
   const fail = useCallback((e: unknown) => {
-    console.error("GroupTrip error:", e);
     setError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Something went wrong");
   }, []);
 
@@ -214,11 +213,19 @@ export function AppProvider({
   const rateDestination = useCallback(
     (destinationId: number, value: RatingValue, reason?: string) =>
       run(
-        () => api.rate(actorId as number, { destination_id: destinationId, value, reason }),
+        async () => {
+          const status = await api.reviewStatus(tripId as number, actorId);
+          if (status.round_id && !status.stale && status.cards.some(d => d.id === destinationId)) {
+            const old = status.responses.find(r => r.destination_id === destinationId);
+            await api.reviewResponse(tripId as number, actorId as number, destinationId, value, reason ?? old?.comment ?? "");
+          } else {
+            await api.rate(actorId as number, { destination_id: destinationId, value, reason });
+          }
+        },
         "rating",
         { destination_id: destinationId, value },
       ),
-    [run, actorId],
+    [run, actorId, tripId],
   );
 
   const veto = useCallback(
@@ -285,8 +292,8 @@ export function AppProvider({
           // A timetable belongs to one destination, so switching throws it away
           // rather than leaving rows that point at places elsewhere.
           const current = bundle?.trip.selected_destination_id ?? null;
-          if (current !== id) await api.clearPlan(tripId as number);
           await api.updateTrip(tripId as number, { selected_destination_id: id });
+          if (current !== id) await api.clearPlan(tripId as number);
         },
         "destination chosen",
         { destination_id: id },

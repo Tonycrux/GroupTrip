@@ -1,4 +1,7 @@
 import type {
+  ReviewStatus,
+  ReviewResults,
+  RatingValue,
   Activity,
   ActivityRequest,
   ActivityScore,
@@ -55,7 +58,9 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
   if (actorId !== null) headers["X-Member-Id"] = String(actorId);
 
   const res = await fetch(`${BASE}${path}`, { headers, ...init });
@@ -63,7 +68,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     let detail = res.statusText || `HTTP ${res.status}`;
     try {
       const body = await res.json();
-      detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail ?? body);
+      detail =
+        typeof body.detail === "string"
+          ? body.detail
+          : JSON.stringify(body.detail ?? body);
     } catch {
       /* keep status text */
     }
@@ -73,44 +81,93 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
-const patch = (body: unknown): RequestInit => ({ method: "PATCH", body: JSON.stringify(body) });
-const put = (body: unknown): RequestInit => ({ method: "PUT", body: JSON.stringify(body) });
+const post = (body: unknown): RequestInit => ({
+  method: "POST",
+  body: JSON.stringify(body),
+});
+const patch = (body: unknown): RequestInit => ({
+  method: "PATCH",
+  body: JSON.stringify(body),
+});
+const put = (body: unknown): RequestInit => ({
+  method: "PUT",
+  body: JSON.stringify(body),
+});
 
 export const api = {
+  reviewStatus: (tripId: number, memberId?: number | null) =>
+    request<ReviewStatus>(
+      `/trips/${tripId}/review${memberId ? `?member_id=${memberId}` : ""}`,
+    ),
+  startReview: (tripId: number) =>
+    request<{ round_id: number }>(`/trips/${tripId}/review/start`, post({})),
+  reviewResponse: (
+    tripId: number,
+    memberId: number,
+    destinationId: number,
+    value: RatingValue,
+    comment: string,
+  ) =>
+    request<ReviewStatus>(
+      `/trips/${tripId}/review/responses`,
+      post({
+        member_id: memberId,
+        destination_id: destinationId,
+        value,
+        comment,
+      }),
+    ),
+  reviewResults: (tripId: number) =>
+    request<ReviewResults>(`/trips/${tripId}/review/results`),
   /* trips */
   listTrips: () => request<Trip[]>("/trips"),
   createTrip: (body: Partial<Trip>) => request<Trip>("/trips", post(body)),
   getTrip: (id: number) => request<Trip>(`/trips/${id}`),
-  updateTrip: (id: number, body: Partial<Trip>) => request<Trip>(`/trips/${id}`, patch(body)),
+  updateTrip: (id: number, body: Partial<Trip>) =>
+    request<Trip>(`/trips/${id}`, patch(body)),
 
   /* one round trip for a whole trip screen */
   bootstrap: (id: number) => request<Bootstrap>(`/trips/${id}/bootstrap`),
 
   /* members */
-  listMembers: (tripId: number) => request<Member[]>(`/trips/${tripId}/members`),
+  listMembers: (tripId: number) =>
+    request<Member[]>(`/trips/${tripId}/members`),
   addMember: (tripId: number, body: { name: string; is_owner?: boolean }) =>
     request<Member>(`/trips/${tripId}/members`, post(body)),
   deleteMember: (memberId: number) =>
     request<void>(`/members/${memberId}`, { method: "DELETE" }),
 
   /* profile */
-  getProfile: (memberId: number) => request<Profile>(`/members/${memberId}/profile`),
+  getProfile: (memberId: number) =>
+    request<Profile>(`/members/${memberId}/profile`),
   saveProfile: (memberId: number, body: Partial<Profile>) =>
     request<Profile>(`/members/${memberId}/profile`, put(body)),
-  setProfileField: (memberId: number, field: string, value: unknown, source = "explicit") =>
-    request<Profile>(`/members/${memberId}/profile/${field}`, patch({ value, source })),
+  setProfileField: (
+    memberId: number,
+    field: string,
+    value: unknown,
+    source = "explicit",
+  ) =>
+    request<Profile>(
+      `/members/${memberId}/profile/${field}`,
+      patch({ value, source }),
+    ),
 
   /* conditions */
-  listConditions: (tripId: number) => request<Condition[]>(`/trips/${tripId}/conditions`),
+  listConditions: (tripId: number) =>
+    request<Condition[]>(`/trips/${tripId}/conditions`),
   createCondition: (
     tripId: number,
     body: { member_id: number; text: string; type: string; status: string },
   ) => request<Condition>(`/trips/${tripId}/conditions`, post(body)),
-  updateCondition: (conditionId: number, body: { status?: ConditionStatus; text?: string }) =>
-    request<Condition>(`/conditions/${conditionId}`, patch(body)),
+  updateCondition: (
+    conditionId: number,
+    body: { status?: ConditionStatus; text?: string },
+  ) => request<Condition>(`/conditions/${conditionId}`, patch(body)),
   confirmCondition: (conditionId: number) =>
-    request<Condition>(`/conditions/${conditionId}/confirm`, { method: "POST" }),
+    request<Condition>(`/conditions/${conditionId}/confirm`, {
+      method: "POST",
+    }),
   deleteCondition: (conditionId: number) =>
     request<void>(`/conditions/${conditionId}`, { method: "DELETE" }),
 
@@ -124,9 +181,15 @@ export const api = {
   /* ratings */
   rate: (
     memberId: number,
-    body: { destination_id?: number; activity_id?: number; value: string; reason?: string },
+    body: {
+      destination_id?: number;
+      activity_id?: number;
+      value: string;
+      reason?: string;
+    },
   ) => request<Rating>(`/members/${memberId}/ratings`, post(body)),
-  listRatings: (memberId: number) => request<Rating[]>(`/members/${memberId}/ratings`),
+  listRatings: (memberId: number) =>
+    request<Rating[]>(`/members/${memberId}/ratings`),
 
   /* recommendations */
   recommendations: (tripId: number, strategy?: RankingStrategy) =>
@@ -140,37 +203,56 @@ export const api = {
       `/llm/trips/${tripId}/recommendations/${destinationId}/explanation${strategy ? `?strategy=${strategy}` : ""}`,
     ),
   llmParseCondition: (text: string) =>
-    request<{ conditions: ParsedCondition[] }>("/llm/conditions/parse", post({ text })),
-  llmAcceptConditions: (tripId: number, memberId: number, conditions: ParsedCondition[]) =>
-    request<unknown>(`/llm/trips/${tripId}/members/${memberId}/conditions/accept`, post(conditions)),
-
-  reviewStatus: (tripId: number) => request<ReviewState>(`/trips/${tripId}/review`),
-  reviewStart: (tripId: number) => request<ReviewState>(`/trips/${tripId}/review/start`, { method: "POST" }),
-  reviewClose: (tripId: number) => request<ReviewState>(`/trips/${tripId}/review/close`, { method: "POST" }),
-  reviewReset: (tripId: number) => request<ReviewState>(`/trips/${tripId}/review`, { method: "DELETE" }),
-  llmReviewSummary: (tripId: number) => request<ReviewSummary>(`/llm/trips/${tripId}/review/summary`),
+    request<{ conditions: ParsedCondition[] }>(
+      "/llm/conditions/parse",
+      post({ text }),
+    ),
+  llmAcceptConditions: (
+    tripId: number,
+    memberId: number,
+    conditions: ParsedCondition[],
+  ) =>
+    request<unknown>(
+      `/llm/trips/${tripId}/members/${memberId}/conditions/accept`,
+      post(conditions),
+    ),
 
   /* vetoes */
-  createVeto: (tripId: number, body: { member_id: number; destination_id: number; reason?: string }) =>
-    request<Veto>(`/trips/${tripId}/vetoes`, post(body)),
+  createVeto: (
+    tripId: number,
+    body: { member_id: number; destination_id: number; reason?: string },
+  ) => request<Veto>(`/trips/${tripId}/vetoes`, post(body)),
   listVetoes: (tripId: number) => request<Veto[]>(`/trips/${tripId}/vetoes`),
-  deleteVeto: (vetoId: number) => request<void>(`/vetoes/${vetoId}`, { method: "DELETE" }),
+  deleteVeto: (vetoId: number) =>
+    request<void>(`/vetoes/${vetoId}`, { method: "DELETE" }),
 
   /* approvals */
-  getApprovals: (tripId: number) => request<ApprovalStatus>(`/trips/${tripId}/approvals`),
+  getApprovals: (tripId: number) =>
+    request<ApprovalStatus>(`/trips/${tripId}/approvals`),
   approve: (tripId: number, memberId: number) =>
-    request<unknown>(`/trips/${tripId}/approvals`, post({ member_id: memberId })),
+    request<unknown>(
+      `/trips/${tripId}/approvals`,
+      post({ member_id: memberId }),
+    ),
   withdrawApproval: (tripId: number, memberId: number) =>
-    request<void>(`/trips/${tripId}/approvals/${memberId}`, { method: "DELETE" }),
+    request<void>(`/trips/${tripId}/approvals/${memberId}`, {
+      method: "DELETE",
+    }),
 
   /* conflicts */
   detectConflicts: (tripId: number) =>
-    request<PersistedConflict[]>(`/trips/${tripId}/conflicts/detect`, { method: "POST" }),
-  listConflicts: (tripId: number) => request<PersistedConflict[]>(`/trips/${tripId}/conflicts`),
-  setConflictStatus: (conflictId: number, status: string) =>
-    request<PersistedConflict>(`/conflicts/${conflictId}?status=${encodeURIComponent(status)}`, {
-      method: "PATCH",
+    request<PersistedConflict[]>(`/trips/${tripId}/conflicts/detect`, {
+      method: "POST",
     }),
+  listConflicts: (tripId: number) =>
+    request<PersistedConflict[]>(`/trips/${tripId}/conflicts`),
+  setConflictStatus: (conflictId: number, status: string) =>
+    request<PersistedConflict>(
+      `/conflicts/${conflictId}?status=${encodeURIComponent(status)}`,
+      {
+        method: "PATCH",
+      },
+    ),
 
   /* plan */
   getPlan: (tripId: number) => request<Plan>(`/trips/${tripId}/plan`),
@@ -184,20 +266,29 @@ export const api = {
     request<PlanItem>(`/plan-items/${itemId}`, patch(body)),
 
   /* activity requests */
-  listRequests: (tripId: number) => request<ActivityRequest[]>(`/trips/${tripId}/requests`),
+  listRequests: (tripId: number) =>
+    request<ActivityRequest[]>(`/trips/${tripId}/requests`),
   createRequest: (
     tripId: number,
-    body: { member_id: number; plan_item_id?: number; activity_id?: number; text?: string },
+    body: {
+      member_id: number;
+      plan_item_id?: number;
+      activity_id?: number;
+      text?: string;
+    },
   ) => request<ActivityRequest>(`/trips/${tripId}/requests`, post(body)),
   updateRequest: (requestId: number, status: string) =>
     request<ActivityRequest>(`/requests/${requestId}`, patch({ status })),
 
   /* change preview */
-  previewChange: (tripId: number, body: { activity_id?: number; condition_id?: number }) =>
-    request<ChangePreview>(`/trips/${tripId}/changes/preview`, post(body)),
+  previewChange: (
+    tripId: number,
+    body: { activity_id?: number; condition_id?: number },
+  ) => request<ChangePreview>(`/trips/${tripId}/changes/preview`, post(body)),
 
   /* revisions */
-  listRevisions: (tripId: number) => request<Revision[]>(`/trips/${tripId}/revisions`),
+  listRevisions: (tripId: number) =>
+    request<Revision[]>(`/trips/${tripId}/revisions`),
   createRevision: (tripId: number, body: Partial<Revision>) =>
     request<Revision>(`/trips/${tripId}/revisions`, post(body)),
 
@@ -216,24 +307,4 @@ export const api = {
     question_key: string;
     value: string;
   }) => request<unknown>("/surveys", post(body)),
-};
-
-export type ReviewState = {
-  started: boolean;
-  closed: boolean;
-  revealed: boolean;
-  destination_ids: number[];
-  progress: { member_id: number; name: string; rated: number; total: number }[];
-};
-
-export type ReviewSummary = {
-  source: "llm" | "template";
-  errors: string[];
-  headline: string;
-  themes: { theme: string; members: string[] }[];
-  tallies: { destination: string; likes: number; dislikes: number; conditional: number; skips: number }[];
-  comments: {
-    member_id: number; member: string; destination: string; comment: string;
-    vote: string; reason: string; limit: ParsedCondition | null;
-  }[];
 };

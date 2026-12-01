@@ -20,6 +20,8 @@ class Source(str, Enum):
 
 
 class ProfileFieldKey(str, Enum):
+    origin = "origin"
+    availability = "availability"
     budget_max = "budget_max"
     climates = "climates"
     activities = "activities"

@@ -46,7 +46,11 @@ export interface ProfileField {
   confidence: number | null;
 }
 
+export interface AvailabilityWindow { start: string; end: string }
+
 export interface Profile {
+  origin: string | null;
+  availability: AvailabilityWindow[];
   member_id: number;
   budget_max: number | null;
   climates: string[];
@@ -97,6 +101,8 @@ export interface Activity {
 }
 
 export interface MemberScore {
+  origin?: string | null;
+  travel_time_hours?: number | null;
   member_id: number;
   member_name: string;
   score: number;
@@ -234,4 +240,22 @@ export interface TaskInstance {
   variant: StudyVariant;
   order_index: number;
   status: string;
+}
+
+
+export interface ReviewResponse { destination_id: number; value: RatingValue; comment: string }
+export interface ReviewStatus {
+  profiles_ready: boolean;
+  missing_members: string[];
+  common_windows: AvailabilityWindow[];
+  round_id: number | null;
+  stale: boolean;
+  complete: boolean;
+  progress: {member_id: number; name: string; reviewed: number; total: number}[];
+  cards: Destination[];
+  responses: ReviewResponse[];
+}
+export interface ReviewResults {
+  recommendations: Recommendation[];
+  feedback: (ReviewResponse & {member_id: number})[];
 }

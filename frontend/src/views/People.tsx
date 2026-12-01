@@ -1,353 +1,521 @@
-import { useEffect, useMemo, useState } from "react";
-
+import { useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import { api } from "../api/client";
 import { useApp } from "../state/AppState";
+import { useReview } from "../hooks/useReview";
 import { useDialog } from "../components/DialogProvider";
-import type { ConditionStatus, ConditionType, Member, Profile } from "../types";
-import { Avatar, Chip, Empty } from "../components/ui";
-import MultiSelect from "../components/MultiSelect";
+import { Avatar } from "../components/ui";
+import type {
+  AvailabilityWindow,
+  ConditionStatus,
+  ConditionType,
+} from "../types";
 
-const TYPES: ConditionType[] = ["budget", "climate", "activity", "travel_time", "other"];
-
-function PrefMap({ members, profiles }: { members: Member[]; profiles: Profile[] }) {
-  const topics = Array.from(new Set(profiles.flatMap((p) => [...p.likes, ...p.dislikes]))).sort();
-  if (topics.length === 0) return null;
-  return (
-    <div className="card" style={{ marginBottom: 14 }}>
-      <div className="card-pad">
-        <h3 className="sec">Preference map</h3>
-        <table className="pmap">
-          <thead>
-            <tr>
-              <th>Topic</th>
-              {members.map((m) => (
-                <th key={m.id}>{m.name}</th>
-              ))}
-              <th>Group</th>
-            </tr>
-          </thead>
-          <tbody>
-            {topics.map((t) => {
-              const stance = members.map((m) => {
-                const p = profiles.find((x) => x.member_id === m.id);
-                return p?.likes.includes(t) ? "like" : p?.dislikes.includes(t) ? "dislike" : "none";
-              });
-              const likes = stance.filter((s) => s === "like").length;
-              const dislikes = stance.filter((s) => s === "dislike").length;
-              const cls = likes && dislikes ? "pm-clash" : likes > 1 ? "pm-share" : "";
-              return (
-                <tr key={t} className={cls}>
-                  <td>
-                    <b>{t}</b>
-                  </td>
-                  {stance.map((s, i) => (
-                    <td key={i} className={s === "like" ? "pm-like" : s === "dislike" ? "pm-dis" : "pm-none"}>
-                      {s === "like" ? "♥" : s === "dislike" ? "✕" : "·"}
-                    </td>
-                  ))}
-                  <td>
-                    {likes && dislikes ? (
-                      <Chip tone="bad">Conflict</Chip>
-                    ) : likes > 1 ? (
-                      <Chip tone="good">Shared</Chip>
-                    ) : (
-                      <Chip>Mixed</Chip>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
+const CITIES = [
+  "Toronto",
+  "Oshawa",
+  "Ottawa",
+  "Montreal",
+  "Vancouver",
+  "Calgary",
+  "New York",
+  "London",
+  "Paris",
+  "Tehran",
+  "Singapore",
+  "Kuala Lumpur",
+];
+const ICONS: Record<string, string> = {
+  beach: "☀",
+  nature: "♧",
+  culture: "▦",
+  food: "◒",
+  history: "♜",
+  shopping: "◇",
+  nightlife: "☾",
+  adventure: "△",
+  hiking: "⛰",
+  museums: "▥",
+  relaxation: "≈",
+};
+export function dateLabel(value: string) {
+  return new Date(`${value}T12:00:00`).toLocaleDateString("en-CA", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 }
 
 export default function People() {
-  const { bundle, recs, actorId, conflict, saveProfile, addCondition, setConditionStatus, addMember } = useApp();
+  const {
+    bundle,
+    actorId,
+    actor,
+    setActorId,
+    recs,
+    tripId,
+    reload,
+    addCondition,
+    setConditionStatus,
+  } = useApp();
+  const { status: review, refresh } = useReview();
   const { promptText } = useDialog();
-
-  const actorProfile = bundle?.profiles.find((p) => p.member_id === actorId) ?? null;
-
+  const profile = bundle?.profiles.find((p) => p.member_id === actorId);
+  const [origin, setOrigin] = useState("");
+  const [windows, setWindows] = useState<AvailabilityWindow[]>([
+    { start: "", end: "" },
+  ]);
   const [budget, setBudget] = useState("");
   const [travel, setTravel] = useState("");
-  const [climates, setClimates] = useState<string[]>([]);
   const [activities, setActivities] = useState<string[]>([]);
-  const [text, setText] = useState("");
-  const [type, setType] = useState<ConditionType>("budget");
-  const [status, setStatus] = useState<ConditionStatus>("fixed");
-
-  // Sync only when the acting member changes, so a background reload can't
-  // wipe what someone is typing.
+  const [climates, setClimates] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [condition, setCondition] = useState("");
+  const [conditionType, setConditionType] = useState<ConditionType>("other");
+  const [conditionStatus, setConditionStatusState] =
+    useState<ConditionStatus>("flexible");
+  // A successful save reloads the bundle; switching members explicitly loads their draft.
   useEffect(() => {
-    setBudget(actorProfile?.budget_max != null ? String(actorProfile.budget_max) : "");
-    setTravel(
-      actorProfile?.travel_time_max_hours != null ? String(actorProfile.travel_time_max_hours) : "",
+    setOrigin(profile?.origin ?? "");
+    setWindows(
+      profile?.availability.length
+        ? profile.availability.map((w) => ({ ...w }))
+        : [{ start: "", end: "" }],
     );
-    setClimates(actorProfile?.climates ?? []);
-    setActivities(actorProfile?.activities ?? []);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actorProfile?.member_id]);
-
-  const range = useMemo(() => {
-    const costs = recs.map((r) => r.destination.est_cost);
-    if (!costs.length) return { lo: 0, hi: 0 };
-    return { lo: Math.min(...costs), hi: Math.max(...costs) };
-  }, [recs]);
-
-  // The choices come from the dataset itself, so they always match the words the
-  // scoring engine actually compares against.
-  const climateOptions = useMemo(() => {
-    const found = new Set(recs.map((r) => r.destination.climate).filter(Boolean));
-    (actorProfile?.climates ?? []).forEach((c) => found.add(c));
-    return [...found].sort();
-  }, [recs, actorProfile?.climates]);
-
-  const activityOptions = useMemo(() => {
-    const found = new Set(recs.flatMap((r) => r.destination.activities));
-    (actorProfile?.activities ?? []).forEach((a) => found.add(a));
-    return [...found].sort();
-  }, [recs, actorProfile?.activities]);
+    setBudget(profile?.budget_max?.toString() ?? "");
+    setTravel(profile?.travel_time_max_hours?.toString() ?? "");
+    setActivities(profile?.activities ?? []);
+    setClimates(profile?.climates ?? []);
+    setMessage("");
+    setError("");
+  }, [actorId, profile?.member_id]); // preserve unfinished form inputs during a background reload
 
   if (!bundle) return null;
-
-  if (bundle.members.length === 0) {
-    return (
-      <div className="card">
-        <Empty
-          title="No travellers yet"
-          note="Add someone to start collecting preferences."
-          action={
-            <button
-              type="button"
-              className="btn go"
-              onClick={async () => {
-                const name = await promptText({
-                  title: "Add a traveller",
-                  label: "Their name",
-                  placeholder: "e.g. Ada",
-                  help: "Everyone keeps their own budget, preferences and limits.",
-                  confirmLabel: "Add traveller",
-                });
-                if (name) void addMember(name);
-              }}
-            >
-              Add a traveller
-            </button>
-          }
-        />
-      </div>
+  const addPerson = async () => {
+    const name = await promptText({
+      title: "Who’s coming?",
+      label: "Traveller’s name",
+      placeholder: "e.g. Parand",
+      confirmLabel: "Add traveller",
+    });
+    if (!name?.trim() || !tripId) return;
+    try {
+      const member = await api.addMember(tripId, {
+        name: name.trim(),
+        is_owner: !bundle.members.length,
+      });
+      await reload();
+      setActorId(member.id);
+      refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!actorId) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await api.saveProfile(actorId, {
+        origin: origin.trim(),
+        availability: windows,
+        budget_max: budget ? Number(budget) : null,
+        travel_time_max_hours: travel ? Number(travel) : null,
+        activities,
+        climates,
+      });
+      await reload();
+      refresh();
+      setMessage(`${actor?.name}’s preferences saved.`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const updateWindow = (index: number, field: "start" | "end", value: string) =>
+    setWindows((old) =>
+      old.map((w, i) => (i === index ? { ...w, [field]: value } : w)),
     );
-  }
-
-  const myConditions = bundle.conditions.filter((c) => c.member_id === actorId);
-
+  const allActivities = [
+    ...new Set(recs.flatMap((r) => r.destination.activities)),
+  ].sort();
+  const allClimates = [...new Set(recs.map((r) => r.destination.climate))]
+    .filter(Boolean)
+    .sort();
   return (
     <>
-      <div className="toolbar">
+      <div className="page-heading">
         <div>
-          <h1 className="h1">People</h1>
-          <div className="sub">Each traveller keeps their own model. Nothing is averaged here.</div>
+          <p className="eyebrow">01 / YOUR GROUP</p>
+          <h1>A trip that works for everyone.</h1>
+          <p className="sub">
+            Add each traveller’s starting point, dates and a few favourites.
+          </p>
         </div>
-        <button
-          type="button"
-          className="btn"
-          style={{ marginLeft: "auto" }}
-          onClick={async () => {
-            const name = await promptText({
-              title: "Add a traveller",
-              label: "Their name",
-              placeholder: "e.g. Ada",
-              help: "They get their own card, their own budget, and their own limits.",
-              confirmLabel: "Add traveller",
-            });
-            if (name) void addMember(name);
-          }}
-        >
-          Add traveller
+        <button className="btn" onClick={() => void addPerson()}>
+          ＋ Add traveller
         </button>
       </div>
-
-      {conflict && <PrefMap members={bundle.members} profiles={bundle.profiles} />}
-
-      <div className="grid">
+      {error && (
+        <div className="feedback error" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="member-picker" aria-label="Choose a traveller to edit">
         {bundle.members.map((m) => {
-          const profile = bundle.profiles.find((p) => p.member_id === m.id);
-          const over = profile?.budget_max
-            ? recs.filter((r) => r.destination.est_cost > (profile.budget_max as number)).length
-            : 0;
-          const within = recs.length ? Math.round(100 * (1 - over / recs.length)) : 100;
-          const limits = bundle.conditions.filter((c) => c.member_id === m.id);
+          const p = bundle.profiles.find((p) => p.member_id === m.id);
+          const done = Boolean(p?.origin?.trim() && p.availability.length);
           return (
-            <div className="card pcard" key={m.id}>
-              <div className="pcard-top">
-                <Avatar member={m} size="lg" />
-                <div>
-                  <div className="nm">{m.name}</div>
-                  <div className="sub">
-                    {profile?.budget_max != null ? `$${profile.budget_max} budget` : "no budget set"}
-                  </div>
-                </div>
-              </div>
-
-              <div className="meter-labels">
-                <span>${Math.round(range.lo)}</span>
-                <span>${Math.round(range.hi)}</span>
-              </div>
-              <div className={`meter${over ? " meter-over" : ""}`}>
-                <i style={{ width: `${within}%` }} />
-              </div>
-              <div className={`hint ${over ? "hint-bad" : "hint-good"}`}>
-                {over ? `${over} over budget` : "All within budget"}
-              </div>
-
-              <h3 className="sec">Wants</h3>
-              <div className="chipset">
-                {(profile?.climates ?? []).map((c) => (
-                  <Chip key={`c-${c}`}>{c}</Chip>
-                ))}
-                {(profile?.activities ?? []).map((a) => (
-                  <Chip key={`a-${a}`} tone="good">
-                    {a}
-                  </Chip>
-                ))}
-                {!profile?.climates?.length && !profile?.activities?.length && (
-                  <span className="hint">Nothing set</span>
-                )}
-              </div>
-
-              {((profile?.likes?.length ?? 0) > 0 || (profile?.dislikes?.length ?? 0) > 0) && (
-                <>
-                  <h3 className="sec">Tastes</h3>
-                  <div className="chipset">
-                    {(profile?.likes ?? []).map((l) => (
-                      <Chip key={`l-${l}`} tone="good">
-                        ♥ {l}
-                      </Chip>
-                    ))}
-                    {(profile?.dislikes ?? []).map((d) => (
-                      <Chip key={`d-${d}`} tone="bad">
-                        ✕ {d}
-                      </Chip>
-                    ))}
-                  </div>
-                </>
-              )}
-
-              <h3 className="sec">Limits</h3>
-              <div className="chipset">
-                {limits.length === 0 && <span className="hint">No conditions</span>}
-                {limits.map((c) => (
-                  <span key={c.id} className={`tag${c.status === "fixed" ? " tag-fixed" : ""}`}>
-                    {c.text}
-                  </span>
-                ))}
-              </div>
-            </div>
+            <button
+              className={`member-pill${actorId === m.id ? " selected" : ""}`}
+              key={m.id}
+              onClick={() => setActorId(m.id)}
+              aria-pressed={actorId === m.id}
+            >
+              <Avatar member={m} />
+              <span>
+                <strong>{m.name}</strong>
+                <small>{done ? `✓ ${p?.origin}` : "Add trip details"}</small>
+              </span>
+            </button>
           );
         })}
       </div>
-
-      {actorProfile && (
-        <div className="card" style={{ marginTop: 14 }}>
-          <div className="card-pad">
-            <h3 className="sec">My preferences</h3>
-            <div className="form-grid">
-              <label>
-                Budget max
+      {!bundle.members.length ? (
+        <div className="welcome-panel">
+          <span className="welcome-icon" aria-hidden="true">
+            ♧
+          </span>
+          <h2>Good trips start with good company.</h2>
+          <p>Add your first traveller to get started.</p>
+          <button className="btn go" onClick={() => void addPerson()}>
+            Add a traveller
+          </button>
+        </div>
+      ) : (
+        actor && (
+          <div className="preferences-layout">
+            <form
+              className="preferences-form"
+              onSubmit={(e) => void save(e)}
+              key={actorId}
+            >
+              <div className="section-heading">
+                <Avatar member={actor} size="lg" />
+                <div>
+                  <h2>{actor.name}’s trip</h2>
+                  <p className="sub">Your preferences stay yours.</p>
+                </div>
+              </div>
+              <div className="form-section">
+                <label htmlFor="departure">
+                  Where are you starting from?{" "}
+                  <span className="required">Required</span>
+                </label>
                 <input
-                  type="number"
-                  value={budget}
-                  onChange={(e) => setBudget(e.target.value)}
-                  onBlur={() => void saveProfile(actorProfile.member_id, { budget_max: Number(budget) || null })}
+                  id="departure"
+                  list="departure-cities"
+                  value={origin}
+                  onChange={(e) => setOrigin(e.target.value)}
+                  required
+                  maxLength={120}
+                  placeholder="Your departure city"
+                  autoComplete="address-level2"
                 />
-              </label>
-              <label>
-                Travel max (h)
-                <input
-                  type="number"
-                  value={travel}
-                  onChange={(e) => setTravel(e.target.value)}
-                  onBlur={() =>
-                    void saveProfile(actorProfile.member_id, {
-                      travel_time_max_hours: Number(travel) || null,
-                    })
+                <datalist id="departure-cities">
+                  {CITIES.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+                <p className="hint">
+                  Each person can leave from a different city.
+                </p>
+              </div>
+              <div className="form-section">
+                <h3>
+                  When are you available?{" "}
+                  <span className="required">Required</span>
+                </h3>
+                {windows.map((w, i) => (
+                  <div className="date-window" key={i}>
+                    <label>
+                      From
+                      <input
+                        type="date"
+                        required
+                        aria-label={`Available from, window ${i + 1}`}
+                        value={w.start}
+                        onChange={(e) =>
+                          updateWindow(i, "start", e.target.value)
+                        }
+                      />
+                    </label>
+                    <label>
+                      Until
+                      <input
+                        type="date"
+                        required
+                        aria-label={`Available until, window ${i + 1}`}
+                        min={w.start || undefined}
+                        value={w.end}
+                        onChange={(e) => updateWindow(i, "end", e.target.value)}
+                      />
+                    </label>
+                    {windows.length > 1 && (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={`Remove date window ${i + 1}`}
+                        onClick={() =>
+                          setWindows(windows.filter((_, j) => i !== j))
+                        }
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() =>
+                    setWindows([...windows, { start: "", end: "" }])
                   }
-                />
-              </label>
-              <MultiSelect
-                label="Climates"
-                options={climateOptions}
-                value={climates}
-                placeholder="Choose one or more"
-                onChange={(next) => {
-                  setClimates(next);
-                  void saveProfile(actorProfile.member_id, { climates: next });
-                }}
-              />
-              <MultiSelect
-                label="Activities"
-                options={activityOptions}
-                value={activities}
-                placeholder="Choose one or more"
-                onChange={(next) => {
-                  setActivities(next);
-                  void saveProfile(actorProfile.member_id, { activities: next });
-                }}
-              />
-            </div>
-
-            <h3 className="sec">My conditions</h3>
-            <div className="chipset">
-              {myConditions.length === 0 && <span className="hint">None yet</span>}
-              {myConditions.map((c) => (
-                <span key={c.id} className={`tag${c.status === "fixed" ? " tag-fixed" : ""}`}>
-                  <span>{c.text}</span>
+                >
+                  ＋ Add another date window
+                </button>
+              </div>
+              <div className="form-section">
+                <div className="form-grid">
+                  <label>
+                    Budget per person (USD)
+                    <input
+                      type="number"
+                      min="1"
+                      value={budget}
+                      onChange={(e) => setBudget(e.target.value)}
+                      placeholder="e.g. 900"
+                    />
+                  </label>
+                  <label>
+                    Maximum travel time (hours)
+                    <input
+                      type="number"
+                      min="1"
+                      step="0.5"
+                      value={travel}
+                      onChange={(e) => setTravel(e.target.value)}
+                      placeholder="e.g. 10"
+                    />
+                  </label>
+                </div>
+                <p className="hint">
+                  Optional. Destination costs are demo estimates, excluding
+                  flights.
+                </p>
+              </div>
+              <div className="form-section">
+                <h3>What sounds like your kind of trip?</h3>
+                <p className="hint">Pick a few. You can change these later.</p>
+                <div className="interest-options">
+                  {allActivities.map((a) => (
+                    <button
+                      type="button"
+                      key={a}
+                      className={`interest-chip${activities.includes(a) ? " chosen" : ""}`}
+                      aria-pressed={activities.includes(a)}
+                      onClick={() =>
+                        setActivities(
+                          activities.includes(a)
+                            ? activities.filter((x) => x !== a)
+                            : [...activities, a],
+                        )
+                      }
+                    >
+                      <span aria-hidden="true">{ICONS[a] ?? "◇"}</span>
+                      {a}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <details className="advanced">
+                <summary>Climate & personal limits</summary>
+                <h3>Preferred climate</h3>
+                <div className="interest-options">
+                  {allClimates.map((c) => (
+                    <button
+                      type="button"
+                      key={c}
+                      className={`interest-chip${climates.includes(c) ? " chosen" : ""}`}
+                      aria-pressed={climates.includes(c)}
+                      onClick={() =>
+                        setClimates(
+                          climates.includes(c)
+                            ? climates.filter((x) => x !== c)
+                            : [...climates, c],
+                        )
+                      }
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+                <h3>Personal limits</h3>
+                {bundle.conditions
+                  .filter((c) => c.member_id === actorId)
+                  .map((c) => (
+                    <div className="limit-row" key={c.id}>
+                      <span>{c.text}</span>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        onClick={() =>
+                          void setConditionStatus(
+                            c.id,
+                            c.status === "fixed" ? "flexible" : "fixed",
+                          )
+                        }
+                      >
+                        {c.status === "fixed" ? "Fixed" : "Flexible"}
+                      </button>
+                    </div>
+                  ))}
+                <label>
+                  Your limit
+                  <input
+                    value={condition}
+                    onChange={(e) => setCondition(e.target.value)}
+                    placeholder="e.g. I need a relaxed itinerary"
+                  />
+                </label>
+                <div className="hstack">
+                  <label>
+                    Type
+                    <select
+                      value={conditionType}
+                      onChange={(e) =>
+                        setConditionType(e.target.value as ConditionType)
+                      }
+                    >
+                      {[
+                        "budget",
+                        "climate",
+                        "activity",
+                        "travel_time",
+                        "other",
+                      ].map((t) => (
+                        <option key={t} value={t}>
+                          {t.replace(/_/g, " ")}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Flexibility
+                    <select
+                      value={conditionStatus}
+                      onChange={(e) =>
+                        setConditionStatusState(
+                          e.target.value as ConditionStatus,
+                        )
+                      }
+                    >
+                      <option value="flexible">Flexible</option>
+                      <option value="fixed">Fixed</option>
+                    </select>
+                  </label>
                   <button
                     type="button"
-                    className="btn sm"
-                    onClick={() =>
-                      void setConditionStatus(c.id, c.status === "fixed" ? "flexible" : "fixed")
-                    }
+                    className="btn"
+                    disabled={!condition.trim()}
+                    onClick={async () => {
+                      await addCondition({
+                        text: condition.trim(),
+                        type: conditionType,
+                        status: conditionStatus,
+                      });
+                      setCondition("");
+                    }}
                   >
-                    {c.status === "fixed" ? "Mark flexible" : "Mark fixed"}
+                    Add limit
                   </button>
-                </span>
-              ))}
-            </div>
-
-            <div className="hstack" style={{ marginTop: 10 }}>
-              <input
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                placeholder="e.g. No more than $900 pp"
-                style={{ flex: 1, minWidth: 180 }}
-              />
-              <select value={type} onChange={(e) => setType(e.target.value as ConditionType)}>
-                {TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-              <select value={status} onChange={(e) => setStatus(e.target.value as ConditionStatus)}>
-                <option value="fixed">fixed</option>
-                <option value="flexible">flexible</option>
-              </select>
-              <button
-                type="button"
-                className="btn go"
-                disabled={!text.trim()}
-                onClick={async () => {
-                  await addCondition({ text: text.trim(), type, status });
-                  setText("");
-                }}
-              >
-                Add
-              </button>
-            </div>
+                </div>
+              </details>
+              <div className="save-bar">
+                <button className="btn go" type="submit" disabled={busy}>
+                  {busy ? "Saving…" : "Save my preferences"}
+                </button>
+                <span role="status">{message}</span>
+              </div>
+            </form>
+            <aside className="group-summary">
+              <div className="summary-illustration" aria-hidden="true">
+                <span>✈</span>
+                <div>
+                  Find your
+                  <br />
+                  <strong>common ground.</strong>
+                </div>
+              </div>
+              <div className="summary-content">
+                <p className="eyebrow">THE GROUP AT A GLANCE</p>
+                <h2>{bundle.trip.days} days, together.</h2>
+                {bundle.members.map((m) => {
+                  const p = bundle.profiles.find((p) => p.member_id === m.id);
+                  return (
+                    <div className="summary-member" key={m.id}>
+                      <Avatar member={m} />
+                      <div>
+                        <strong>{m.name}</strong>
+                        <small>{p?.origin || "Departure city needed"}</small>
+                      </div>
+                      <span
+                        aria-label={
+                          p?.availability.length
+                            ? "Dates added"
+                            : "Dates needed"
+                        }
+                      >
+                        {p?.availability.length ? "✓" : "…"}
+                      </span>
+                    </div>
+                  );
+                })}
+                <div className="shared-dates">
+                  <h3>Dates that work for everyone</h3>
+                  {review?.common_windows.length ? (
+                    review.common_windows.map((w, i) => (
+                      <p key={i}>
+                        {dateLabel(w.start)} – {dateLabel(w.end)}
+                      </p>
+                    ))
+                  ) : (
+                    <p className="hint">
+                      {review?.missing_members.length
+                        ? "Waiting for everyone’s dates and departure city."
+                        : "No shared window yet. Try adjusting your dates."}
+                    </p>
+                  )}
+                </div>
+                <Link
+                  className={`btn go full${!review?.profiles_ready ? " disabled-link" : ""}`}
+                  aria-disabled={!review?.profiles_ready}
+                  to="../compare"
+                  onClick={(e) => {
+                    if (!review?.profiles_ready) e.preventDefault();
+                  }}
+                >
+                  Explore destinations →
+                </Link>
+              </div>
+            </aside>
           </div>
-        </div>
+        )
       )}
     </>
   );

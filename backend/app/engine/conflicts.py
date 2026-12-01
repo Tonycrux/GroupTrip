@@ -26,13 +26,6 @@ class Conflict:
 def _names(ids: list[int], names: dict[int, str]) -> str:
     return ", ".join(names.get(i, f"member {i}") for i in ids)
 
-def _want(ids: list[int]) -> str:
-    return "wants" if len(ids) == 1 else "want"
-
-
-def _avoid(ids: list[int]) -> str:
-    return "avoids" if len(ids) == 1 else "avoid"
-
 
 def detect_conflicts(
     prefs: dict[int, MemberProfile],
@@ -66,7 +59,7 @@ def detect_conflicts(
         if likers and avoiders:
             conflicts.append(Conflict(
                 kind="activity", member_ids=likers + avoiders, severity=0.8,
-                summary=f"{_names(likers, names)} {_want(likers)} {act} while {_names(avoiders, names)} {_avoid(avoiders)} it",
+                summary=f"{_names(likers, names)} want {act} while {_names(avoiders, names)} avoid it",
                 subject=act, wanted_by=likers, avoided_by=avoiders))
 
     climate = dest.climate.lower()
@@ -75,7 +68,7 @@ def detect_conflicts(
     if likers and avoiders:
         conflicts.append(Conflict(
             kind="climate", member_ids=likers + avoiders, severity=0.8,
-            summary=f"{_names(likers, names)} {_want(likers)} {climate} weather while {_names(avoiders, names)} {_avoid(avoiders)} it",
+            summary=f"{_names(likers, names)} want {climate} weather while {_names(avoiders, names)} avoid it",
             subject=climate, wanted_by=likers, avoided_by=avoiders))
 
     for sm in scored or []:

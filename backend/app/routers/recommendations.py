@@ -116,6 +116,8 @@ def _to_schema(scored: ScoredDestination, strategy: RankingStrategy) -> schemas.
         strategy=strategy,
         member_scores=[
             schemas.MemberScore(
+                origin=s.origin,
+                travel_time_hours=s.travel_time_hours,
                 member_id=s.member_id,
                 member_name=s.member_name,
                 score=s.score,

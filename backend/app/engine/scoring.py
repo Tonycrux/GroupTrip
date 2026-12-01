@@ -1,6 +1,7 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional
 
+from app.engine.travel import estimate_hours
 from app.models import Condition, Destination, ProfileField, Rating
 
 HARD_VIOLATION_PENALTY = 35.0
@@ -15,6 +16,7 @@ RATING_ADJUSTMENT = {
 
 @dataclass
 class MemberProfile:
+    origin: Optional[str] = None
     budget_max: Optional[float] = None
     climates: list[str] = field(default_factory=list)
     activities: list[str] = field(default_factory=list)
@@ -30,12 +32,16 @@ class ScoredMember:
     score: float
     hard_violations: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)
+    origin: Optional[str] = None
+    travel_time_hours: Optional[float] = None
 
 
 def profile_from_fields(fields: list[ProfileField]) -> MemberProfile:
     profile = MemberProfile()
     for item in fields:
-        if item.field == "budget_max":
+        if item.field == "origin":
+            profile.origin = item.value
+        elif item.field == "budget_max":
             profile.budget_max = item.value
         elif item.field == "climates":
             profile.climates = list(item.value or [])
@@ -148,6 +154,12 @@ def score_member(
     dest: Destination,
     rating: Optional[Rating] = None,
 ) -> ScoredMember:
+    origin = profile.origin
+    travel_hours = dest.travel_time_hours if not origin else estimate_hours(origin, dest.name)
+    if origin and travel_hours is None:
+        profile = replace(profile, travel_time_max_hours=None)
+    elif travel_hours is not None:
+        dest = dest.model_copy(update={"travel_time_hours": travel_hours})
     components: list[tuple[float, float]] = []
     reasons: list[str] = []
 
@@ -171,6 +183,8 @@ def score_member(
     else:
         base = 0.5
 
+    if origin and travel_hours is None:
+        reasons.append(f"Travel estimate unavailable from {origin}; travel time was not scored")
     rating_delta, rating_note = _rating_note(rating)
     if rating_note:
         reasons.append(rating_note)
@@ -188,4 +202,6 @@ def score_member(
         score=round(score, 1),
         hard_violations=violations,
         reasons=reasons,
+        origin=origin,
+        travel_time_hours=travel_hours,
     )

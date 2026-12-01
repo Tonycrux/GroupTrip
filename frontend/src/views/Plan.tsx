@@ -74,14 +74,14 @@ export default function Plan() {
       <div className="card">
         <Empty
           title="No destination yet"
-          note="Pick somewhere in Compare and the plan opens here."
+          note="Review destination cards, then choose a place from your group results."
           action={
             <button
               type="button"
               className="btn go"
-              onClick={() => navigate(`/trips/${tripId}/compare`)}
+              onClick={() => navigate(`/trips/${tripId}/results`)}
             >
-              Go to Compare
+              View group results
             </button>
           }
         />
@@ -199,7 +199,7 @@ export default function Plan() {
           <button
             type="button"
             className="btn"
-            onClick={() => navigate(`/trips/${tripId}/compare`)}
+            onClick={() => navigate(`/trips/${tripId}/results`)}
           >
             Change destination
           </button>
@@ -286,11 +286,12 @@ export default function Plan() {
                 <div key={day} className="dayblock">
                   <div className="dayhead">
                     <span>Day {day + 1}</span>
-                    <span className="dayhead-spend">
-                      {dayItems.length} activities · $
-                      {Math.round(dayItems.reduce((n, i) => n + (byId.get(i.activity_id)?.est_cost ?? 0), 0))}
-                      {planInfo?.per_day_budget != null && ` of $${Math.round(planInfo.per_day_budget)}`}
-                    </span>
+                    {planInfo?.per_day_budget != null && (
+                      <span className="dayhead-spend">
+                        ${Math.round(planInfo.day_spend[day] ?? 0)} of $
+                        {Math.round(planInfo.per_day_budget)}
+                      </span>
+                    )}
                   </div>
                   {dayItems.length === 0 ? (
                     <p className="hint">Nothing scheduled.</p>

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from app.db import get_session
 from app.deps import acting_member_id
@@ -10,11 +10,9 @@ from app.engine.aggregation import strategy_label
 from app.enums import RankingStrategy, Source
 from app.llm.explain import build_input, explain
 from app.llm.parse import ParsedCondition, parse_conditions, profile_updates
-from app.llm.review import VOTE, summarize_review
-from app.models import Condition, Destination, Member, Rating
+from app.models import Condition, Member
 from app.routers.profile import _upsert_field, get_profile_fields, to_profile_read
-from app.routers.recommendations import _trip_or_404, score_destinations 
-from app.routers.review import review_status
+from app.routers.recommendations import _trip_or_404, score_destinations
 
 router = APIRouter(prefix="/llm", tags=["llm"])
 
@@ -79,25 +77,3 @@ def accept(
     for cond in created:
         session.refresh(cond)
     return [{"id": c.id, "text": c.text, "type": c.type, "status": c.status} for c in created]
-
-
-@router.get("/trips/{trip_id}/review/summary")
-async def review_summary(trip_id: int, session: Session = Depends(get_session)):
-    _trip_or_404(session, trip_id)
-    status = review_status(session, trip_id)
-    if not status["started"]:
-        raise HTTPException(status_code=404, detail="no review round yet")
-    if not status["revealed"]:
-        raise HTTPException(status_code=409, detail="the round is still open")
-    members = {m.id: m.name for m in
-               session.exec(select(Member).where(Member.trip_id == trip_id)).all()}
-    dests = {d.id: d.name for d in session.exec(select(Destination)).all()}
-    ids = status["destination_ids"]
-    ratings = session.exec(
-        select(Rating).where(Rating.member_id.in_(list(members))).where(Rating.destination_id.in_(ids))
-    ).all()
-    rows = [{"member_id": r.member_id, "member": members[r.member_id],
-             "destination": dests[r.destination_id], "vote": VOTE.get(r.value, "skip"),
-             "comment": (r.reason or "").strip()} for r in ratings]
-    return await summarize_review(rows, [dests[i] for i in ids],
-                                  [n for i, n in dests.items() if i not in ids])

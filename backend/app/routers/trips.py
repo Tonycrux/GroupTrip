@@ -3,7 +3,7 @@ from fastapi.responses import Response
 from sqlmodel import Session, select
 
 from app.db import get_session
-from app.models import Trip
+from app.models import Trip, Approval
 from app.schemas import TripCreate, TripRead, TripUpdate
 
 router = APIRouter(prefix="/trips", tags=["trips"])
@@ -38,6 +38,18 @@ def update_trip(
     trip = session.get(Trip, trip_id)
     if trip is None:
         raise HTTPException(status_code=404, detail="trip not found")
+    if payload.selected_destination_id is not None:
+        from app.routers.review import context, require_complete
+        current = context(session, trip)[4]
+        if current:
+            require_complete(session, trip)
+            if payload.selected_destination_id not in current.candidate_ids:
+                raise HTTPException(400, "Choose a destination from the reviewed shortlist.")
+    if payload.days is not None and payload.days < 1:
+        raise HTTPException(422, "Trip length must be at least one day.")
+    if payload.selected_destination_id is not None and payload.selected_destination_id != trip.selected_destination_id:
+        for approval in session.exec(select(Approval).where(Approval.trip_id == trip_id)).all():
+            session.delete(approval)
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(trip, key, value)
     session.add(trip)

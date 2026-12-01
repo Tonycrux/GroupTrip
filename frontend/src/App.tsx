@@ -11,29 +11,20 @@ import {
 
 import DestinationDrawer from "./components/DestinationDrawer";
 import { DialogProvider } from "./components/DialogProvider";
-import { Avatar } from "./components/ui";
 import { api } from "./api/client";
 import { AppProvider, useApp } from "./state/AppState";
-import type { RankingStrategy } from "./types";
 import Compare from "./views/Compare";
+import Results from "./views/Results";
 import People from "./views/People";
 import Plan from "./views/Plan";
 import Record from "./views/Record";
 import TripSetup from "./views/TripSetup";
 
 const TABS = [
-  { to: "compare", label: "Compare" },
-  { to: "people", label: "People" },
-  { to: "plan", label: "Plan" },
-  { to: "record", label: "Record" },
-];
-
-const STRATEGIES: { value: RankingStrategy; label: string }[] = [
-  { value: "average", label: "Highest average" },
-  { value: "maximin", label: "Least-satisfied member" },
-  { value: "balanced", label: "Balance both" },
-  { value: "avoid_dislikes", label: "Avoid dislikes" },
-  { value: "complementary", label: "Satisfy most" },
+  { to: "people", label: "Your group", step: "01" },
+  { to: "compare", label: "Explore", step: "02" },
+  { to: "results", label: "Group results", step: "03" },
+  { to: "plan", label: "Trip plan", step: "04" },
 ];
 
 function Boot() {
@@ -57,9 +48,14 @@ function NotFound({ note }: { note?: string }) {
           </span>
           <p className="empty-title">That page doesn't exist</p>
           <p className="empty-note">
-            {note ?? "The address may be mistyped, or the trip may have been deleted."}
+            {note ??
+              "The address may be mistyped, or the trip may have been deleted."}
           </p>
-          <button type="button" className="btn go" onClick={() => navigate("/")}>
+          <button
+            type="button"
+            className="btn go"
+            onClick={() => navigate("/")}
+          >
             Back to your trips
           </button>
         </div>
@@ -82,7 +78,9 @@ function TaskEntry() {
     api
       .taskTrip(id)
       .then((trip) => setTripId(trip.id))
-      .catch((e) => setError(e instanceof Error ? e.message : "Could not open that task"));
+      .catch((e) =>
+        setError(e instanceof Error ? e.message : "Could not open that task"),
+      );
   }, [taskId]);
 
   if (error) return <NotFound note={error} />;
@@ -96,12 +94,12 @@ function TripShell() {
     bundle,
     recs,
     ready,
+    error,
+    clearError,
     actorId,
     setActorId,
     variant,
     setVariant,
-    strategy,
-    setStrategy,
     task,
   } = useApp();
   const navigate = useNavigate();
@@ -110,110 +108,126 @@ function TripShell() {
   if (!ready || !bundle) return <Boot />;
 
   const paused = task && task.status === "completed";
-  const recommendation = picked ? recs.find((r) => r.destination.name === picked) ?? null : null;
+  const recommendation = picked
+    ? (recs.find((r) => r.destination.name === picked) ?? null)
+    : null;
 
   return (
     <>
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
       <header className="app">
         <div className="app-in">
-          <span className="logo">
+          <button
+            className="logo logo-button"
+            onClick={() => navigate("/")}
+            aria-label="GroupTrip, all trips"
+          >
             <span className="mark" aria-hidden="true">
-              ⌘
+              ↗
             </span>
-            GroupTrip
-          </span>
-
-          <nav className="tabs" aria-label="Sections">
+            <span>
+              GroupTrip<small>{bundle.trip.name}</small>
+            </span>
+          </button>
+          <nav className="tabs" aria-label="Trip steps">
             {TABS.map((tab) => (
-              <NavLink key={tab.to} to={`/trips/${tripId}/${tab.to.replace(/^\.?\/?/, "")}`}>
+              <NavLink key={tab.to} to={tab.to}>
+                <span>{tab.step}</span>
                 {tab.label}
               </NavLink>
             ))}
           </nav>
-
           <div className="push ctl">
-            <div className="seg" role="group" aria-label="Interface version">
-              <button
-                type="button"
-                aria-pressed={variant === "plain"}
-                disabled={Boolean(task)}
-                title={task ? "Set by the study session" : undefined}
-                onClick={() => setVariant("plain")}
+            <label className="actor-control">
+              Reviewing as
+              <select
+                aria-label="Reviewing as"
+                value={actorId ?? ""}
+                onChange={(e) => setActorId(Number(e.target.value))}
               >
-                Plain
-              </button>
-              <button
-                type="button"
-                aria-pressed={variant === "conflict"}
-                disabled={Boolean(task)}
-                title={task ? "Set by the study session" : undefined}
-                onClick={() => setVariant("conflict")}
-              >
-                Conflict-aware
-              </button>
-            </div>
-
-            <select
-              aria-label="Ranking strategy"
-              value={strategy}
-              onChange={(e) => void setStrategy(e.target.value as RankingStrategy)}
-            >
-              {STRATEGIES.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Acting as"
-              value={actorId ?? ""}
-              onChange={(e) => setActorId(Number(e.target.value))}
-            >
-              {bundle.members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-
-            <div className="who">
-              {bundle.members.map((m) => (
-                <Avatar key={m.id} member={m} size="sm" />
-              ))}
-            </div>
-
-            <button type="button" className="btn sm" onClick={() => navigate("/")}>
-              Switch
-            </button>
+                {!bundle.members.length && (
+                  <option value="">Add a traveller</option>
+                )}
+                {bundle.members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <details className="view-settings">
+              <summary aria-label="View settings">•••</summary>
+              <div className="settings-popover">
+                <strong>Display options</strong>
+                <div
+                  className="seg"
+                  role="group"
+                  aria-label="Interface version"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={variant === "plain"}
+                    disabled={Boolean(task)}
+                    onClick={() => setVariant("plain")}
+                  >
+                    Plain
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={variant === "conflict"}
+                    disabled={Boolean(task)}
+                    onClick={() => setVariant("conflict")}
+                  >
+                    Conflict-aware
+                  </button>
+                </div>
+                <NavLink to="record">Activity & study record →</NavLink>
+                <button className="btn sm" onClick={() => navigate("/")}>
+                  Switch trip
+                </button>
+              </div>
+            </details>
           </div>
         </div>
       </header>
 
-      <main>
+      <main id="main-content">
+        {error && (
+          <div role="alert" className="feedback error">
+            {error}
+            <button className="text-button" onClick={clearError}>
+              Dismiss
+            </button>
+          </div>
+        )}
         {paused && (
           <div className="banner banner-info" style={{ marginBottom: 14 }}>
             <div>
-              <strong>This task is finished.</strong> Answers are still visible for review.
+              <strong>This task is finished.</strong> Answers are still visible
+              for review.
             </div>
           </div>
         )}
 
         <Routes>
-          <Route index element={<Navigate to="compare" replace />} />
-          <Route path="compare" element={<Compare onPick={setPicked} />} />
+          <Route index element={<Navigate to="people" replace />} />
+          <Route path="compare" element={<Compare />} />
           <Route path="people" element={<People />} />
+          <Route path="results" element={<Results onPick={setPicked} />} />
           <Route path="plan" element={<Plan />} />
           <Route path="record" element={<Record />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
 
-      <DestinationDrawer recommendation={recommendation} onClose={() => setPicked(null)} />
+      <DestinationDrawer
+        recommendation={recommendation}
+        onClose={() => setPicked(null)}
+      />
 
-      <span className="sr">
-        Viewing trip {tripId ?? "unknown"}
-      </span>
+      <span className="sr">Viewing trip {tripId ?? "unknown"}</span>
     </>
   );
 }

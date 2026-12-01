@@ -18,13 +18,13 @@ from app.routers import (
     profile,
     ratings,
     recommendations,
+    review,
     requests,
     revisions,
     study,
     trips,
     vetoes,
     llm,
-    review,
 )
 from app.seed import seed_if_empty
 
@@ -61,6 +61,7 @@ for module in (
     activities,
     ratings,
     recommendations,
+    review,
     plan,
     revisions,
     vetoes,
@@ -70,6 +71,5 @@ for module in (
     study,
     bootstrap,
     llm,
-    review,
 ):
     app.include_router(module.router)

@@ -21,8 +21,9 @@ def build_input(dest, scored, conflicts, group_score, rule_text, names) -> dict:
         "ranking_rule": rule_text,
         "group_score": round(group_score),
         "estimated_cost": round(dest.est_cost),
-        "flight_hours": dest.travel_time_hours,
-        "members": [{"member": s.member_name, "score": round(s.score),
+        "travel_time_note": "Distance-based estimates; not actual flights or schedules",
+        "members": [{"member": s.member_name, "origin": s.origin,
+                     "estimated_travel_hours": s.travel_time_hours, "score": round(s.score),
                      "problems": s.reasons} for s in scored],
         "conflicts": [{"kind": c.kind, "topic": c.subject, "summary": c.summary,
                        "wanted_by": [names[i] for i in c.wanted_by],
@@ -40,8 +41,9 @@ def validate(raw: str, inp: dict, other_destinations: list[str]):
         errs.append("member list does not match")
     text = out.headline + " " + " ".join(p.line for p in out.per_member)
     errs += [f"number not in input: {n:g}" for n in sorted(_nums(text) - _nums(json.dumps(inp)))]
+    # Whole-word match: a plain substring test flags "climate" as "Lima".
     errs += [f"mentions another destination: {d}" for d in other_destinations
-             if d.lower() in text.lower()]
+             if re.search(rf"\b{re.escape(d)}\b", text, re.IGNORECASE)]
     return (None if errs else out), errs
 
 def template(inp: dict) -> Explanation:

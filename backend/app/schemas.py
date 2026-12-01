@@ -1,7 +1,7 @@
 from datetime import date, datetime, time
 from typing import Any, Optional
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field as PydanticField, model_validator
 
 from app.enums import (
     ChangeType,
@@ -134,7 +134,7 @@ class SurveyResponseRead(BaseModel):
 class TripCreate(BaseModel):
     name: str
     origin: str = "Toronto"
-    days: int = 3
+    days: int = PydanticField(default=3, ge=1)
     start_date: Optional[date] = None
     ranking_strategy: RankingStrategy = RankingStrategy.average
     task_instance_id: Optional[int] = None
@@ -143,7 +143,7 @@ class TripCreate(BaseModel):
 class TripUpdate(BaseModel):
     name: Optional[str] = None
     origin: Optional[str] = None
-    days: Optional[int] = None
+    days: Optional[int] = PydanticField(default=None, ge=1)
     start_date: Optional[date] = None
     ranking_strategy: Optional[RankingStrategy] = None
     selected_destination_id: Optional[int] = None
@@ -189,7 +189,21 @@ class ProfileFieldRead(BaseModel):
     confidence: Optional[float]
 
 
+class AvailabilityWindow(BaseModel):
+    start: date
+    end: date
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if self.end < self.start:
+            raise ValueError("End date must be on or after start date")
+        return self
+
+
 class ProfileUpdate(BaseModel):
+    origin: Optional[str] = PydanticField(default=None, max_length=120)
+    availability: list[AvailabilityWindow] = PydanticField(default_factory=list)
+
     budget_max: Optional[float] = None
     climates: Optional[list[str]] = None
     activities: Optional[list[str]] = None
@@ -206,6 +220,8 @@ class ProfileFieldSet(BaseModel):
 
 class ProfileRead(BaseModel):
     member_id: int
+    origin: Optional[str] = None
+    availability: list[AvailabilityWindow] = []
     budget_max: Optional[float] = None
     climates: list[str] = []
     activities: list[str] = []
@@ -365,6 +381,8 @@ class ActivityRequestRead(BaseModel):
 
 
 class MemberScore(BaseModel):
+    origin: Optional[str] = None
+    travel_time_hours: Optional[float] = None
     member_id: int
     member_name: str
     score: float
@@ -475,3 +493,10 @@ class BootstrapRead(BaseModel):
     plan: PlanRead
     ratings: list[RatingRead]
     requests: list[ActivityRequestRead] = []
+
+
+class ReviewResponseCreate(BaseModel):
+    member_id: int
+    destination_id: int
+    value: RatingValue
+    comment: str = PydanticField(default="", max_length=1000)

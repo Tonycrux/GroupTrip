@@ -1,7 +1,7 @@
 from datetime import date, datetime, time, timezone
 from typing import Any, Optional
 
-from sqlalchemy import Column, JSON
+from sqlalchemy import Column, JSON, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 from app.enums import (
@@ -235,3 +235,22 @@ class RankingSnapshot(SQLModel, table=True):
     strategy: str = RankingStrategy.average.value
     payload: dict = Field(default_factory=dict, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=utcnow)
+
+
+class DestinationReviewRound(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    trip_id: int = Field(foreign_key="trip.id", index=True)
+    candidate_ids: list[int] = Field(default_factory=list, sa_column=Column(JSON))
+    member_order: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    fingerprint: str
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class DestinationReviewResponse(SQLModel, table=True):
+    __table_args__ = (UniqueConstraint("round_id", "member_id", "destination_id"),)
+    id: Optional[int] = Field(default=None, primary_key=True)
+    round_id: int = Field(foreign_key="destinationreviewround.id", index=True)
+    member_id: int = Field(foreign_key="member.id", index=True)
+    destination_id: int = Field(foreign_key="destination.id")
+    value: str
+    comment: str = ""
