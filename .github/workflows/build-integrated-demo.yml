@@ -31,7 +31,7 @@ jobs:
           for name in ("README.md", ".gitignore"):
               shutil.copyfile(source / name, output / name)
           for old, new in payload["moves"].items():
-              data = (source / old).read_bytes()
+              data = (source / old).read_bytes().replace(b"\r\n", b"\n")
               actual = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
               assert actual == payload["source_shas"][old], f"Source changed: {old}"
               target = output / new
@@ -43,7 +43,7 @@ jobs:
               target.write_text(content, encoding="utf-8", newline="\n")
           for name in payload["remove"]:
               (output / name).unlink(missing_ok=True)
-          client = (output / "backend/app/llm/client.py").read_bytes()
+          client = (output / "backend/app/llm/client.py").read_bytes().replace(b"\r\n", b"\n")
           assert hashlib.sha1(b"blob " + str(len(client)).encode() + b"\0" + client).hexdigest() == "40809252cb12afaf92bab9b6188cbce598be223f"
           assert not any(p.name == ".env" for p in output.rglob("*"))
           print("Integrated source assembled; original Groq client preserved; no private .env included.")
