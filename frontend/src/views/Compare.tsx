@@ -198,7 +198,7 @@ export default function Compare() {
               : "A few places. Everyone’s opinion."}
           </h2>
           <p>
-            Explore up to five top matches, ordered for each traveller. Like,
+            Explore up to six top matches, ordered for each traveller. Like,
             pass or leave a comment.
           </p>
           <button

@@ -40,6 +40,33 @@ export type ParsedCondition = {
   text: string;
 };
 
+export type ReviewSummary = {
+  source: "llm" | "template";
+  errors: string[];
+  headline: string;
+  tallies: { destination: string; likes: number; dislikes: number; conditional: number; skips: number }[];
+  themes: { theme: string; members: string[] }[];
+  comments: {
+    member_id: number;
+    member: string;
+    destination: string;
+    comment: string;
+    vote: string;
+    reason: "price" | "flight_time" | "climate" | "activities" | "other";
+    limit: ParsedCondition | null;
+  }[];
+};
+
+export type ChatTurn = { role: "user" | "assistant"; text: string };
+
+export type ChatReply = {
+  source: "llm" | "notice" | "none";
+  answer: string;
+  found?: boolean;
+  destinations: string[];
+  errors: string[];
+};
+
 const BASE = "/api";
 
 let actorId: number | null = null;
@@ -207,6 +234,18 @@ export const api = {
       "/llm/conditions/parse",
       post({ text }),
     ),
+  llmReviewSummary: (tripId: number) =>
+    request<ReviewSummary>(`/llm/trips/${tripId}/review/summary`),
+  llmChat: (
+    tripId: number,
+    body: {
+      message: string;
+      history: ChatTurn[];
+      destination_id?: number | null;
+      conflict_aware?: boolean;
+      strategy?: string;
+    },
+  ) => request<ChatReply>(`/llm/trips/${tripId}/chat`, post(body)),
   llmAcceptConditions: (
     tripId: number,
     memberId: number,

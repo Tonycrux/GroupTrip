@@ -1,6 +1,6 @@
 from typing import Literal
 from pydantic import BaseModel, ValidationError
-from app.llm.client import complete
+from app.llm.client import complete, first_json
 from app.llm.prompts import SYS_PARSE
 from app.llm.explain import _nums
 import re
@@ -34,7 +34,7 @@ async def parse_conditions(source: str) -> list[ParsedCondition]:
         text = await complete(SYS_PARSE, source, 1500)
     except Exception:
         return []
-    raw = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
+    raw = first_json(text)
     try:
         conds = [c for c in ParseOut.model_validate_json(raw).conditions if _grounded(c, source)]
     except ValidationError:

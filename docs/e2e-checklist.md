@@ -344,10 +344,10 @@ different day.
 scheduled there. Its start time is set for you.
 
 **Now vote on an activity.** In the list below the timetable, every activity shows a score for
-each person and, when they disagree, a red label naming the kind of disagreement. The label can
-say **activity** (one person likes this kind of thing and another avoids it), **disagreement**
-(their scores are far apart) or **fixed condition** (someone's fixed limit mentions it). Hover
-it to read the sentence.
+each person and, when there is a clash, a label naming it. A red label says **activity** (one
+person likes this kind of thing and another avoids it) or **fixed condition** (someone's fixed
+limit mentions it). An amber **uneven fit** label means the estimated scores are far apart; it
+is calculated from profiles, not something anyone said. Hover it to read the sentence.
 
 Each activity also has three buttons: **In**, **Out** and **Alt**.
 

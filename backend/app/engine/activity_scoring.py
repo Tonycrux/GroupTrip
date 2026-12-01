@@ -102,11 +102,12 @@ def detect_activity_conflicts(
         if keenest.score - least.score >= 35:
             conflicts.append(
                 Conflict(
-                    kind="disagreement",
+                    kind="uneven_fit",
                     member_ids=[keenest.member_id, least.member_id],
                     summary=(
-                        f"{keenest.member_name} rates it {round(keenest.score)}, "
-                        f"{least.member_name} rates it {round(least.score)}"
+                        f"Fits {keenest.member_name} {round(keenest.score)}/100, "
+                        f"{least.member_name} {round(least.score)}/100 "
+                        f"(estimated from their preferences)"
                     ),
                     severity=0.6,
                 )

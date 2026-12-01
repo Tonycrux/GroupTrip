@@ -9,6 +9,7 @@ import {
   useParams,
 } from "react-router-dom";
 
+import ChatBot from "./components/ChatBot";
 import DestinationDrawer from "./components/DestinationDrawer";
 import { DialogProvider } from "./components/DialogProvider";
 import { api } from "./api/client";
@@ -226,6 +227,8 @@ function TripShell() {
         recommendation={recommendation}
         onClose={() => setPicked(null)}
       />
+
+      <ChatBot destination={recommendation?.destination ?? null} />
 
       <span className="sr">Viewing trip {tripId ?? "unknown"}</span>
     </>
