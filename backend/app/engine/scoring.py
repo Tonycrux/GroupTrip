@@ -34,6 +34,7 @@ class ScoredMember:
     reasons: list[str] = field(default_factory=list)
     origin: Optional[str] = None
     travel_time_hours: Optional[float] = None
+    breakdown: list[dict] = field(default_factory=list)
 
 
 def profile_from_fields(fields: list[ProfileField]) -> MemberProfile:
@@ -163,17 +164,20 @@ def score_member(
     components: list[tuple[float, float]] = []
     reasons: list[str] = []
 
-    for weight, result in (
-        (2.5, _budget_component(profile, dest)),
-        (1.0, _climate_component(profile, dest)),
-        (1.5, _activities_component(profile, dest)),
-        (1.0, _travel_component(profile, dest)),
-        (1.0, _taste_component(profile, dest)),
+    breakdown: list[dict] = []
+
+    for factor, weight, result in (
+        ("budget", 2.5, _budget_component(profile, dest)),
+        ("climate", 1.0, _climate_component(profile, dest)),
+        ("activities", 1.5, _activities_component(profile, dest)),
+        ("travel_time", 1.0, _travel_component(profile, dest)),
+        ("likes_and_dislikes", 1.0, _taste_component(profile, dest)),
     ):
         value, note = result
         if value is None:
             continue
         components.append((weight, value))
+        breakdown.append({"factor": factor, "weight": weight, "fit_percent": round(value * 100), "note": note})
         if note and value < 0.7:
             reasons.append(note)
 
@@ -190,6 +194,10 @@ def score_member(
         reasons.append(rating_note)
 
     violations = _fixed_condition_violations(profile, conditions, dest)
+    if rating_delta:
+        breakdown.append({"factor": "card_reaction", "points": rating_delta, "note": rating_note})
+    for v in violations:
+        breakdown.append({"factor": "fixed_limit_broken", "points": -HARD_VIOLATION_PENALTY, "note": v})
     score = base * 100.0 + rating_delta - HARD_VIOLATION_PENALTY * len(violations)
     score = max(0.0, min(100.0, score))
 
@@ -204,4 +212,5 @@ def score_member(
         reasons=reasons,
         origin=origin,
         travel_time_hours=travel_hours,
+        breakdown=breakdown,
     )

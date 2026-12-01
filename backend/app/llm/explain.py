@@ -1,6 +1,6 @@
 import hashlib, json, re
 from pydantic import BaseModel, ValidationError
-from app.llm.client import complete
+from app.llm.client import complete, first_json
 from app.llm.prompts import SYS_EXPLAIN
 
 class MemberLine(BaseModel):
@@ -31,7 +31,7 @@ def build_input(dest, scored, conflicts, group_score, rule_text, names) -> dict:
     }
 
 def validate(raw: str, inp: dict, other_destinations: list[str]):
-    raw = re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.M).strip()
+    raw = first_json(raw)
     try:
         out = Explanation.model_validate_json(raw)
     except ValidationError:

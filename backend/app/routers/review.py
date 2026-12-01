@@ -17,6 +17,8 @@ from app.schemas import DestinationRead, ReviewResponseCreate
 
 router = APIRouter(tags=["destination review"])
 
+SHORTLIST_SIZE = 6
+
 
 def common_windows(windows_by_member):
     """Union each person's intervals, then intersect across people (inclusive)."""
@@ -45,7 +47,7 @@ def context(session, trip):
          for w in p.model_dump(mode="json")['availability']] for p in profiles
     ]) if members and not missing else []
     usable = [(a, b) for a, b in windows if (b - a).days + 1 >= trip.days]
-    data = {"days": trip.days, "members": [m.id for m in members],
+    data = {"days": trip.days, "shortlist_size": SHORTLIST_SIZE, "members": [m.id for m in members],
             "profiles": [{k: v for k, v in p.model_dump(mode="json").items() if k != "fields"} for p in profiles]}
     fingerprint = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
     current = session.exec(select(DestinationReviewRound).where(DestinationReviewRound.trip_id == trip.id)
@@ -93,7 +95,7 @@ def start_review(trip_id: int, session: Session = Depends(get_session)):
     if current and current.fingerprint == fingerprint:
         return {"round_id": current.id}
     scored = score_destinations(session, trip, RankingStrategy(trip.ranking_strategy))
-    candidates = [r for r in scored if not r.vetoed_by][:5]
+    candidates = [r for r in scored if not r.vetoed_by][:SHORTLIST_SIZE]
     if not candidates:
         raise HTTPException(409, "No destinations available. Review existing vetoes.")
     order = {str(m.id): [r.destination.id for r in sorted(candidates,

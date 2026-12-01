@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { useApp } from "../state/AppState";
 import { useReview } from "../hooks/useReview";
 import DestinationPhoto from "../components/DestinationPhoto";
+import GroupSummary from "../components/GroupSummary";
 import ReviewProgress from "../components/ReviewProgress";
 import { Avatar, bandColor } from "../components/ui";
 import { dateLabel } from "./People";
@@ -138,6 +139,9 @@ export default function Results({
             discussion; each person still approves the choice. Costs are USD
             estimates for a 3-day stay, excluding flights.
           </p>
+          <GroupSummary
+            refreshKey={status.progress.map((p) => p.reviewed).join(",") + `:${status.round_id}`}
+          />
           {!data ? (
             !error && <p role="status">Updating your shortlist…</p>
           ) : (

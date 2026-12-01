@@ -7,6 +7,9 @@ import { useDialog } from "../components/DialogProvider";
 import type { ActivityScore, ChangePreview, Plan, PlanItem, RatingValue } from "../types";
 import { Banner, Empty, Skeleton, bandColor, initials } from "../components/ui";
 
+const topConflict = <T extends { severity: number }>(cs: T[]) =>
+  cs.reduce((a, b) => (b.severity > a.severity ? b : a));
+
 const time = (m: number | null) => {
   if (m == null) return "--:--";
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -395,10 +398,10 @@ export default function Plan() {
                       )}
                       {conflict && row.conflicts.length > 0 && (
                         <span
-                          className="chip chip-bad"
+                          className={`chip ${topConflict(row.conflicts).kind === "uneven_fit" ? "chip-mid" : "chip-bad"}`}
                           title={row.conflicts.map((c) => c.summary).join("\n")}
                         >
-                          {row.conflicts[0].kind.replace(/_/g, " ")}
+                          {topConflict(row.conflicts).kind.replace(/_/g, " ")}
                         </span>
                       )}
                       {row.rejected_by.length > 0 && (

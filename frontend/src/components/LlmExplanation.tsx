@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api/client";
 import type { LlmExplanation as Result } from "../api/client";
+import { Chip, Skeleton } from "./ui";
 
 export default function LlmExplanation({
   tripId,
@@ -15,52 +16,58 @@ export default function LlmExplanation({
   refreshKey: string;
 }) {
   const [data, setData] = useState<Result | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    setData(null);
+    setFailed(false);
     api
       .llmExplanation(tripId, destinationId)
       .then((r) => {
         if (!cancelled) setData(r);
       })
       .catch(() => {
-        if (!cancelled) setData(null);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setFailed(true);
       });
     return () => {
       cancelled = true;
     };
   }, [tripId, destinationId, refreshKey]);
 
-  // Until the model answers (or if it fails), show the standard explanation.
-  if (!data) {
+  if (!data && !failed) {
     return (
-      <>
-        <p className="note">{fallback}</p>
-        {loading && <p className="hint">Writing a clearer explanation…</p>}
-      </>
+      <div className="note" aria-busy="true">
+        <p className="hint" role="status">
+          Writing an explanation…
+        </p>
+        <Skeleton w="85%" h={13} />
+        <Skeleton w="65%" h={13} />
+        <Skeleton w="72%" h={13} />
+      </div>
     );
   }
 
+  const ai = data?.source === "llm";
   return (
     <div className="note">
       <div className="llm-row">
-        <span className={`chip ${data.source === "llm" ? "good" : "mid"}`}>
-          {data.source === "llm" ? "AI-written, checked" : "Standard summary"}
-        </span>
+        <Chip tone={ai ? "good" : "mid"}>{ai ? "AI summary" : "Standard summary"}</Chip>
       </div>
-      <p className="llm-line">
-        <b>{data.headline}</b>
-      </p>
-      {data.per_member.map((p) => (
-        <p className="llm-line" key={p.member}>
-          <b>{p.member}:</b> {p.line}
-        </p>
-      ))}
+      {data ? (
+        <>
+          <p className="llm-line">
+            <b>{data.headline}</b>
+          </p>
+          {data.per_member.map((p) => (
+            <p className="llm-line" key={p.member}>
+              <b>{p.member}:</b> {p.line}
+            </p>
+          ))}
+        </>
+      ) : (
+        <p className="llm-line">{fallback}</p>
+      )}
     </div>
   );
 }

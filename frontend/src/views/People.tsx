@@ -4,11 +4,13 @@ import { api } from "../api/client";
 import { useApp } from "../state/AppState";
 import { useReview } from "../hooks/useReview";
 import { useDialog } from "../components/DialogProvider";
-import { Avatar } from "../components/ui";
+import { Avatar, Chip } from "../components/ui";
 import type {
   AvailabilityWindow,
   ConditionStatus,
   ConditionType,
+  Member,
+  Profile,
 } from "../types";
 
 const CITIES = [
@@ -46,6 +48,65 @@ export function dateLabel(value: string) {
   });
 }
 
+function PrefMap({ members, profiles }: { members: Member[]; profiles: Profile[] }) {
+  const wants = (p?: Profile) => [...(p?.likes ?? []), ...(p?.climates ?? [])].map((x) => x.toLowerCase());
+  const avoids = (p?: Profile) => (p?.dislikes ?? []).map((x) => x.toLowerCase());
+  const topics = Array.from(new Set(profiles.flatMap((p) => [...wants(p), ...avoids(p)]))).sort();
+  if (topics.length === 0) return null;
+  return (
+    <section className="card pmap-card" aria-label="Preference map">
+      <h2 className="sec">Preference map</h2>
+      <div className="pmap-scroll">
+        <table className="pmap">
+          <thead>
+            <tr>
+              <th>Topic</th>
+              {members.map((m) => (
+                <th key={m.id}>{m.name}</th>
+              ))}
+              <th>Group</th>
+            </tr>
+          </thead>
+          <tbody>
+            {topics.map((t) => {
+              const stance = members.map((m) => {
+                const p = profiles.find((x) => x.member_id === m.id);
+                return wants(p).includes(t) ? "like" : avoids(p).includes(t) ? "dislike" : "none";
+              });
+              const likes = stance.filter((s) => s === "like").length;
+              const dislikes = stance.filter((s) => s === "dislike").length;
+              const cls = likes && dislikes ? "pm-clash" : likes > 1 ? "pm-share" : "";
+              return (
+                <tr key={t} className={cls}>
+                  <td>
+                    <b>{t}</b>
+                  </td>
+                  {stance.map((s, i) => (
+                    <td key={members[i].id} className={s === "like" ? "pm-like" : s === "dislike" ? "pm-dis" : "pm-none"}>
+                      <span aria-label={s === "none" ? "no preference" : s}>
+                        {s === "like" ? "♥" : s === "dislike" ? "✕" : "·"}
+                      </span>
+                    </td>
+                  ))}
+                  <td>
+                    {likes && dislikes ? (
+                      <Chip tone="bad">Conflict</Chip>
+                    ) : likes > 1 ? (
+                      <Chip tone="good">Shared</Chip>
+                    ) : (
+                      <Chip>Mixed</Chip>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 export default function People() {
   const {
     bundle,
@@ -57,6 +118,7 @@ export default function People() {
     reload,
     addCondition,
     setConditionStatus,
+    conflict,
   } = useApp();
   const { status: review, refresh } = useReview();
   const { promptText } = useDialog();
@@ -517,6 +579,7 @@ export default function People() {
           </div>
         )
       )}
+      {conflict && <PrefMap members={bundle.members} profiles={bundle.profiles} />}
     </>
   );
 }

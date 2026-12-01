@@ -6,7 +6,7 @@ The old comparison table is replaced with a step-based application: **Your group
 
 Availability and departure city are mandatory for each member before starting a review. Other preferences remain optional. Disjoint date ranges are supported; adjacent ranges for a person are merged before intersection. Shared windows must contain at least `Trip.days` inclusive days. A profile/trip-length change invalidates a review by its fingerprint.
 
-The review shortlist is the top five non-vetoed group destinations under the strategy active at the start. It is frozen for that round so reactions do not change the set people are reviewing. Each member sees those same candidates ordered by their individual fit at the start. Final scores use the latest ratings, constraints and selected group strategy. Members must respond to all candidates; neutral is explicit and comments alone count as neutral. Existing ordinary recommendations remain available to legacy API consumers, while the new UI obtains group results from the gated review endpoint.
+The review shortlist is the top six non-vetoed group destinations under the strategy active at the start. It is frozen for that round so reactions do not change the set people are reviewing. Each member sees those same candidates ordered by their individual fit at the start. Final scores use the latest ratings, constraints and selected group strategy. Members must respond to all candidates; neutral is explicit and comments alone count as neutral. Existing ordinary recommendations remain available to legacy API consumers, while the new UI obtains group results from the gated review endpoint.
 
 ## Persistence
 

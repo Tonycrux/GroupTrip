@@ -22,6 +22,8 @@ export default function Record() {
   if (!bundle) return null;
 
   const name = (id: number | null) => bundle.members.find((m) => m.id === id)?.name ?? "Someone";
+  const count = (t: string) => bundle.revisions.filter((r) => r.change_type === t).length;
+  const settled = bundle.conflicts.filter((c) => c.status === "resolved").length;
 
   return (
     <>
@@ -38,6 +40,28 @@ export default function Record() {
         >
           Detect conflicts
         </button>
+      </div>
+
+      <div className="stat-row">
+        <div className="stat s-plan">
+          <b>{count("activity_changed")}</b>
+          <span>settled by changing the plan</span>
+        </div>
+        <div className="stat s-limit">
+          <b>{count("condition_changed")}</b>
+          <span>settled by someone revising a limit</span>
+        </div>
+        <div className="stat s-open">
+          <b>{count("unresolved")}</b>
+          <span>left unresolved</span>
+        </div>
+        <div className="stat">
+          <b>
+            {settled}
+            <small> / {bundle.conflicts.length}</small>
+          </b>
+          <span>recorded conflicts resolved</span>
+        </div>
       </div>
 
       <div className="card">
