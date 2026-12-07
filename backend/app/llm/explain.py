@@ -43,7 +43,21 @@ def validate(raw: str, inp: dict, other_destinations: list[str]):
     errs += [f"number not in input: {n:g}" for n in sorted(_nums(text) - _nums(json.dumps(inp)))]
     errs += [f"mentions another destination: {d}" for d in other_destinations
              if re.search(rf"\b{re.escape(d)}\b", text, re.IGNORECASE)]
+    errs += _invented_dislikes(out, inp)
     return (None if errs else out), errs
+
+_DISLIKE = re.compile(r"\b(dislik|avoid|hate)", re.IGNORECASE)
+
+def _invented_dislikes(out: Explanation, inp: dict) -> list[str]:
+    # The model reads "not in preferred climates" as a dislike; only stated dislikes count.
+    avoiders = {n for c in inp["conflicts"] for n in c["avoided_by"]}
+    avoiders |= {m["member"] for m in inp["members"]
+                 if any("dislike" in p for p in m["problems"])}
+    errs = [f"invented dislike for {p.member}" for p in out.per_member
+            if _DISLIKE.search(p.line) and p.member not in avoiders]
+    if _DISLIKE.search(out.headline) and not avoiders:
+        errs.append("invented dislike in headline")
+    return errs
 
 def template(inp: dict) -> Explanation:
     return Explanation(

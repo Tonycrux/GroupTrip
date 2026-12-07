@@ -1,6 +1,7 @@
 SYS_EXPLAIN = """You explain a group-trip ranking. Use ONLY facts in the JSON provided.
 Never invent destinations, people, activities, prices or numbers, and do not do arithmetic.
 estimated_cost is a rough per-person estimate, not a total trip cost.
+A climate or activity that is not in a member's preferences is not a dislike. Say "does not prefer", never "dislikes", unless the problem says the member actively dislikes it.
 Return JSON only: {"headline": str (max 25 words), "per_member": [{"member": str, "line": str (max 15 words)}]}
 Include exactly one entry per member listed. Be neutral; never tell anyone to approve.
 The headline must name the main conflict (use conflicts and topic) and the lowest-scoring member.
